@@ -106,8 +106,8 @@ test("Hermes runner rejects CODE_ARCHAEOLOGY_REPO outside a git repository", asy
 test("Hermes runner survey report includes C/C++ audit inventory", async () => {
   const repo = await makeHookRepo();
   try {
-    await writeFile(join(repo, "engine.c"), "int main(void) { return 0; }\n");
-    await writeFile(join(repo, "renderer.cpp"), "int render() { return 0; }\n");
+    await writeFile(join(repo, "engine.c"), "#include <string.h>\nint main(void) { char dst[4]; memcpy(dst, \"abc\", 4); return 0; }\n");
+    await writeFile(join(repo, "renderer.cpp"), "#include <cstdlib>\nint render() { void *p = malloc(4); free(p); return 0; }\n");
     await writeFile(join(repo, "renderer.hpp"), "int render();\n");
     await writeFile(join(repo, "CMakeLists.txt"), "cmake_minimum_required(VERSION 3.20)\n");
     await execFileAsync("git", ["add", "."], { cwd: repo });
@@ -122,6 +122,9 @@ test("Hermes runner survey report includes C/C++ audit inventory", async () => {
     assert.match(report, /\| C\+\+ headers \| 1 \|/);
     assert.match(report, /## C\/C\+\+ \/ Ethernal Audit Notes/);
     assert.match(report, /compile_commands\.json/);
+    assert.match(report, /Fast risk inventory for triage/);
+    assert.match(report, /Manual allocation\/free markers: 2/);
+    assert.match(report, /Raw copy\/format memory markers: 1/);
     assert.match(report, /ownership boundaries/);
   } finally {
     await rm(repo, { recursive: true, force: true });
