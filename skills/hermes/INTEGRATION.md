@@ -36,17 +36,22 @@ Hermes Cron (every 15m)
 # 1. Install Code Archaeology CLI
 npm install -g opencode-code-archaeology
 
-# 2. Setup Hermes runtime
-cd ~/projects/Code-Archaeology
-bash hooks/hermes/setup.sh
+# 2. Setup Hermes runtime inside the repository you want to audit
+cd ~/projects/your-target-repo
+bash /path/to/Code-Archaeology/hooks/hermes/setup.sh
 
 # 3. Create Hermes cronjob
+# If the cron workdir is the plugin checkout instead of the target repo,
+# set CODE_ARCHAEOLOGY_REPO so state and reports are written to the target.
 hermes cronjob create \
   --name "code-archaeology-expedition" \
   --schedule "every 15m" \
   --workdir ~/projects/Code-Archaeology \
+  --env CODE_ARCHAEOLOGY_REPO=~/projects/your-target-repo \
   --prompt "Run one Code Archaeology expedition phase. Read .archaeology/session.json, execute current phase with verification, advance to next phase."
 ```
+
+`hooks/hermes/runner.sh` defaults to the repository containing the hook, but `CODE_ARCHAEOLOGY_REPO` may point at a separate target checkout. The runner validates that the override is inside a git repository before creating `.archaeology/` state.
 
 ## Hermes Prompt Template
 

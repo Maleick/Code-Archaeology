@@ -66,6 +66,43 @@ test("Hermes runner initializes a clean repository without prior setup", async (
   }
 });
 
+test("Hermes runner can target a separate repository via CODE_ARCHAEOLOGY_REPO", async () => {
+  const packageRepo = await makeHookRepo();
+  const targetRepo = await makeHookRepo();
+  try {
+    const { stdout } = await execFileAsync("bash", [join(packageRepo, "hooks", "hermes", "runner.sh")], {
+      cwd: packageRepo,
+      env: { ...process.env, CODE_ARCHAEOLOGY_REPO: targetRepo },
+    });
+
+    const targetSession = JSON.parse(await readFile(join(targetRepo, ".archaeology", "session.json"), "utf8"));
+    assert.match(stdout, /Initialized Hermes session/);
+    assert.equal(targetSession.runtime, "hermes");
+    assert.equal(targetSession.current_phase, "dead-code");
+    await assert.rejects(readFile(join(packageRepo, ".archaeology", "session.json"), "utf8"), { code: "ENOENT" });
+  } finally {
+    await rm(packageRepo, { recursive: true, force: true });
+    await rm(targetRepo, { recursive: true, force: true });
+  }
+});
+
+test("Hermes runner rejects CODE_ARCHAEOLOGY_REPO outside a git repository", async () => {
+  const packageRepo = await makeHookRepo();
+  const targetDir = await mkdtemp(join(tmpdir(), "code-archaeology-nongit-"));
+  try {
+    await assert.rejects(
+      execFileAsync("bash", [join(packageRepo, "hooks", "hermes", "runner.sh")], {
+        cwd: packageRepo,
+        env: { ...process.env, CODE_ARCHAEOLOGY_REPO: targetDir },
+      }),
+      /CODE_ARCHAEOLOGY_REPO must point inside a git repository/,
+    );
+  } finally {
+    await rm(packageRepo, { recursive: true, force: true });
+    await rm(targetDir, { recursive: true, force: true });
+  }
+});
+
 test("Hermes runner initializes a valid shared session without current_phase", async () => {
   const repo = await makeHookRepo();
   try {
@@ -504,7 +541,7 @@ test("OpenCode init hook creates a valid session.json in a clean repository", as
 test("OpenCode init hook uses the isolated work branch instead of the current branch", async () => {
   const repo = await makeHookRepo();
   try {
-    await execFileAsync("git", ["checkout", "-b", "main"], { cwd: repo });
+    await execFileAsync("git", ["checkout", "-b", "feature/current-work"], { cwd: repo });
 
     await execFileAsync("bash", [join(repo, "hooks", "opencode", "init.sh")], {
       cwd: repo,
