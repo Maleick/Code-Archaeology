@@ -237,11 +237,44 @@ function compileCommandsPath(): string | undefined {
   return candidates.find((candidate) => existsSync(join(process.cwd(), candidate)));
 }
 
-function compileCommandsEntryCount(path: string): number | undefined {
+type CompileCommandsDiagnostics = {
+  entryCount: number;
+  nativeEntryCount: number;
+  missingFileCount: number;
+};
+
+const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm)$/i;
+
+function compileCommandsDiagnostics(path: string): CompileCommandsDiagnostics | undefined {
   const absolutePath = isAbsolute(path) ? path : join(process.cwd(), path);
   try {
     const parsed = JSON.parse(readFileSync(absolutePath, "utf8"));
-    return Array.isArray(parsed) ? parsed.length : undefined;
+    if (!Array.isArray(parsed)) {
+      return undefined;
+    }
+
+    let nativeEntryCount = 0;
+    let missingFileCount = 0;
+    for (const entry of parsed) {
+      if (typeof entry !== "object" || entry === null) {
+        continue;
+      }
+      const file = (entry as { file?: unknown }).file;
+      if (typeof file !== "string") {
+        continue;
+      }
+      if (nativeSourceExtensions.test(file)) {
+        nativeEntryCount += 1;
+      }
+      const directory = (entry as { directory?: unknown }).directory;
+      const baseDirectory = typeof directory === "string" ? directory : dirname(absolutePath);
+      const absoluteFile = isAbsolute(file) ? file : join(baseDirectory, file);
+      if (!existsSync(absoluteFile)) {
+        missingFileCount += 1;
+      }
+    }
+
+    return { entryCount: parsed.length, nativeEntryCount, missingFileCount };
   } catch {
     return undefined;
   }
@@ -266,13 +299,19 @@ function doctorNative(): void {
 
   if (compileDb) {
     console.log(`✓ compile_commands.json: found at ${compileDb}`);
-    const entryCount = compileCommandsEntryCount(compileDb);
-    if (entryCount === undefined) {
+    const diagnostics = compileCommandsDiagnostics(compileDb);
+    if (diagnostics === undefined) {
       console.log("  Warning: compile_commands.json is not a readable JSON array; native audit tools may ignore it.");
     } else {
-      console.log(`  Entries: ${entryCount}`);
-      if (entryCount === 0) {
+      console.log(`  Entries: ${diagnostics.entryCount}`);
+      console.log(`  Native source entries: ${diagnostics.nativeEntryCount}`);
+      if (diagnostics.entryCount === 0) {
         console.log("  Warning: compile_commands.json has no entries; native audit coverage will be empty.");
+      } else if (diagnostics.nativeEntryCount === 0) {
+        console.log("  Warning: compile_commands.json has no C/C++ source entries; native audit coverage may be empty.");
+      }
+      if (diagnostics.missingFileCount > 0) {
+        console.log(`  Warning: ${diagnostics.missingFileCount} compile database entries reference missing files.`);
       }
     }
     if (configuredCompileDb) {
