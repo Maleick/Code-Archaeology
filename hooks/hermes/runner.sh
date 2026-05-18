@@ -128,6 +128,18 @@ count_hpp_files() {
     -type f \( -name '*.hh' -o -name '*.hpp' -o -name '*.hxx' \) -print 2>/dev/null | wc -l | tr -d ' '
 }
 
+count_native_risk_occurrences() {
+  local pattern="$1"
+  find "$REPO_ROOT" \
+    -path '*/.git' -prune -o \
+    -path '*/node_modules' -prune -o \
+    -path '*/target' -prune -o \
+    -path '*/dist' -prune -o \
+    -path '*/build' -prune -o \
+    -type f \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.cxx' -o -name '*.C' -o -name '*.h' -o -name '*.hh' -o -name '*.hpp' -o -name '*.hxx' \) \
+    -print0 2>/dev/null | xargs -0 grep -Eoh "$pattern" 2>/dev/null | wc -l | tr -d ' '
+}
+
 collect_language_inventory() {
   local ts js py rs go c cpp h hpp cmake makefiles
   ts=$(count_matching_files '*.ts')
@@ -160,7 +172,7 @@ EOF
 }
 
 collect_native_audit_guidance() {
-  local c cpp h hpp cmake compile_commands
+  local c cpp h hpp cmake compile_commands allocators raw_copies unchecked_io casts raw_deletes
   c=$(count_matching_files '*.c')
   cpp=$(count_cpp_files)
   h=$(count_matching_files '*.h')
@@ -173,9 +185,21 @@ collect_native_audit_guidance() {
     return
   fi
 
+  allocators=$(count_native_risk_occurrences '\b(malloc|calloc|realloc|free)\b')
+  raw_copies=$(count_native_risk_occurrences '\b(strcpy|strcat|sprintf|gets|memcpy|memmove)\b')
+  unchecked_io=$(count_native_risk_occurrences '\b(fopen|open|read|write|send|recv|fread|fwrite)\b')
+  casts=$(count_native_risk_occurrences '\b(reinterpret_cast|static_cast|const_cast)\s*<|\([[:space:]]*(u?int(8|16|32|64)_t|size_t|ssize_t|long|unsigned|char\s*\*)[[:space:]]*\)')
+  raw_deletes=$(count_native_risk_occurrences '\b(delete|new)\b')
+
   cat <<EOF
 - C/C++ corpus detected: $c C, $cpp C++, $h C headers, $hpp C++ headers.
 - Build metadata detected: $cmake CMakeLists.txt, $compile_commands compile_commands.json.
+- Fast risk inventory for triage:
+  - Manual allocation/free markers: $allocators
+  - Raw copy/format memory markers: $raw_copies
+  - File/socket I/O result-check candidates: $unchecked_io
+  - Cast/lifetime review candidates: $casts
+  - C++ raw new/delete markers: $raw_deletes
 - Preferred audit order for Ethernal/native code:
   1. Use an existing compile_commands.json when present; do not generate or refresh build metadata during survey/excavate flows.
   2. If build metadata is absent, continue with AST/manual analysis and record the limitation.

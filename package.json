@@ -33,6 +33,7 @@
     "docs/index.html",
     "docs/INSTALL.md",
     "docs/ARCHITECTURE.md",
+    "docs/NATIVE_AUDIT.md",
     "docs/RELEASE.md",
     "docs/SECURITY_AUDIT.md",
     "wiki",

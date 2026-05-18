@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { accessSync, constants, existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 import { isWindows } from "./platform.js";
@@ -78,6 +79,7 @@ Usage:
   opencode-code-archaeology install
   opencode-code-archaeology install-codex
   opencode-code-archaeology doctor
+  opencode-code-archaeology doctor --native
   opencode-code-archaeology version
 
 Commands:
@@ -85,6 +87,8 @@ Commands:
   install-codex
             Install the Code Archaeology skill into $CODEX_HOME/skills
   doctor    Verify core package files are present
+  doctor --native
+            Verify optional C/C++ audit tools for Hermes/Ethernal audits
   version   Print the package version
   help      Show this help`);
 }
@@ -176,13 +180,221 @@ function doctor(): void {
   }
 }
 
+const nativeTools = [
+  { name: "clang", purpose: "C syntax checks" },
+  { name: "clang++", purpose: "C++ syntax checks" },
+  { name: "clang-tidy", purpose: "C/C++ static analysis" },
+  { name: "cppcheck", purpose: "C/C++ defect scanning" },
+  { name: "cmake", purpose: "compile_commands.json generation" },
+] as const;
+
+function isInsideDirectory(candidate: string, directory: string): boolean {
+  const relativePath = relative(directory, candidate);
+  return relativePath === "" || (!relativePath.startsWith("..") && !isAbsolute(relativePath));
+}
+
+function executableCandidates(name: string): string[] {
+  if (!isWindows()) {
+    return [name];
+  }
+
+  const extensions = (process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD")
+    .split(";")
+    .filter(Boolean);
+  if (extensions.some((extension) => name.toLowerCase().endsWith(extension.toLowerCase()))) {
+    return [name];
+  }
+  return extensions.map((extension) => `${name}${extension}`);
+}
+
+function resolveTrustedExecutable(name: string): string | undefined {
+  const cwd = resolve(process.cwd());
+  for (const pathEntry of (process.env.PATH || "").split(delimiter)) {
+    if (!pathEntry) {
+      continue;
+    }
+
+    const directory = resolve(pathEntry);
+    if (!isAbsolute(pathEntry) || isInsideDirectory(directory, cwd)) {
+      continue;
+    }
+
+    for (const candidateName of executableCandidates(name)) {
+      const candidate = join(directory, candidateName);
+      try {
+        accessSync(candidate, constants.X_OK);
+        return candidate;
+      } catch {
+        // Keep searching PATH for a trusted executable.
+      }
+    }
+  }
+
+  return undefined;
+}
+
+function toolVersion(name: string): string | undefined {
+  const executable = resolveTrustedExecutable(name);
+  if (!executable) {
+    return undefined;
+  }
+
+  const result = spawnSync(executable, ["--version"], { encoding: "utf8" });
+  if (result.error || result.status !== 0) {
+    return undefined;
+  }
+  return (result.stdout || result.stderr).split("\n")[0]?.trim() || "available";
+}
+
+function displayPath(path: string): string {
+  const relativePath = relative(process.cwd(), path);
+  return relativePath && !relativePath.startsWith("..") ? relativePath : path;
+}
+
+function configuredCompileCommandsPath(): string | undefined {
+  const configured = process.env.CODE_ARCHAEOLOGY_COMPILE_COMMANDS?.trim();
+  if (!configured) {
+    return undefined;
+  }
+
+  const path = isAbsolute(configured) ? configured : join(process.cwd(), configured);
+  return existsSync(path) ? displayPath(path) : undefined;
+}
+
+function configuredCompileCommandsWarning(): string | undefined {
+  const configured = process.env.CODE_ARCHAEOLOGY_COMPILE_COMMANDS?.trim();
+  if (!configured) {
+    return undefined;
+  }
+
+  const path = isAbsolute(configured) ? configured : join(process.cwd(), configured);
+  return existsSync(path) ? undefined : displayPath(path);
+}
+
+function compileCommandsPath(): string | undefined {
+  const configured = configuredCompileCommandsPath();
+  if (configured) {
+    return configured;
+  }
+
+  const candidates = [
+    "compile_commands.json",
+    join("build", "compile_commands.json"),
+    join("cmake-build-debug", "compile_commands.json"),
+    join("cmake-build-release", "compile_commands.json"),
+  ];
+
+  return candidates.find((candidate) => existsSync(join(process.cwd(), candidate)));
+}
+
+type CompileCommandsDiagnostics = {
+  entryCount: number;
+  nativeEntryCount: number;
+  missingFileCount: number;
+};
+
+const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm)$/i;
+
+function compileCommandsDiagnostics(path: string): CompileCommandsDiagnostics | undefined {
+  const absolutePath = isAbsolute(path) ? path : join(process.cwd(), path);
+  try {
+    const parsed = JSON.parse(readFileSync(absolutePath, "utf8"));
+    if (!Array.isArray(parsed)) {
+      return undefined;
+    }
+
+    let nativeEntryCount = 0;
+    let missingFileCount = 0;
+    for (const entry of parsed) {
+      if (typeof entry !== "object" || entry === null) {
+        continue;
+      }
+      const file = (entry as { file?: unknown }).file;
+      if (typeof file !== "string") {
+        continue;
+      }
+      if (nativeSourceExtensions.test(file)) {
+        nativeEntryCount += 1;
+      }
+      const directory = (entry as { directory?: unknown }).directory;
+      const baseDirectory = typeof directory === "string" ? directory : dirname(absolutePath);
+      const absoluteFile = isAbsolute(file) ? file : join(baseDirectory, file);
+      if (!existsSync(absoluteFile)) {
+        missingFileCount += 1;
+      }
+    }
+
+    return { entryCount: parsed.length, nativeEntryCount, missingFileCount };
+  } catch {
+    return undefined;
+  }
+}
+
+function doctorNative(): void {
+  let missing = 0;
+  const configuredCompileDb = configuredCompileCommandsPath();
+  const configuredCompileDbWarning = configuredCompileCommandsWarning();
+  const compileDb = compileCommandsPath();
+  console.log("Code Archaeology native audit tool check:");
+
+  for (const tool of nativeTools) {
+    const version = toolVersion(tool.name);
+    if (version) {
+      console.log(`✓ ${tool.name}: ${version} (${tool.purpose})`);
+    } else {
+      missing += 1;
+      console.log(`- ${tool.name}: missing (${tool.purpose})`);
+    }
+  }
+
+  if (compileDb) {
+    console.log(`✓ compile_commands.json: found at ${compileDb}`);
+    const diagnostics = compileCommandsDiagnostics(compileDb);
+    if (diagnostics === undefined) {
+      console.log("  Warning: compile_commands.json is not a readable JSON array; native audit tools may ignore it.");
+    } else {
+      console.log(`  Entries: ${diagnostics.entryCount}`);
+      console.log(`  Native source entries: ${diagnostics.nativeEntryCount}`);
+      if (diagnostics.entryCount === 0) {
+        console.log("  Warning: compile_commands.json has no entries; native audit coverage will be empty.");
+      } else if (diagnostics.nativeEntryCount === 0) {
+        console.log("  Warning: compile_commands.json has no C/C++ source entries; native audit coverage may be empty.");
+      }
+      if (diagnostics.missingFileCount > 0) {
+        console.log(`  Warning: ${diagnostics.missingFileCount} compile database entries reference missing files.`);
+      }
+    }
+    if (configuredCompileDb) {
+      console.log("  Source: CODE_ARCHAEOLOGY_COMPILE_COMMANDS");
+    }
+    if (compileDb !== "compile_commands.json") {
+      console.log("  Consider linking it at the repository root for clang-tidy/cppcheck wrappers.");
+    }
+  } else {
+    console.log("- compile_commands.json: missing in current repository");
+    if (configuredCompileDbWarning) {
+      console.log(`  Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS points to missing file ${configuredCompileDbWarning}`);
+    }
+    console.log("  Generate one before C/C++/Ethernal restore-mode audits when possible.");
+    console.log("  Common command: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
+  }
+
+  if (missing > 0) {
+    console.log("Optional tools are missing; Code Archaeology can still fall back to manual AST review.");
+  }
+}
+
 const command = process.argv[2] || "help";
 
 try {
   if (command === "version") {
     console.log(await readPackageVersion());
   } else if (command === "doctor") {
-    doctor();
+    if (process.argv[3] === "--native" || process.argv[3] === "native") {
+      doctorNative();
+    } else {
+      doctor();
+    }
   } else if (command === "install") {
     await install();
   } else if (command === "install-codex") {
