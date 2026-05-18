@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -178,6 +178,34 @@ test("doctor --native warns when compile database is malformed", async () => {
 
     assert.match(stdout, /compile_commands\.json: found at compile_commands\.json/);
     assert.match(stdout, /Warning: compile_commands\.json is not a readable JSON array/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native rejects symlinked compile database before reading", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await symlink("/dev/zero", join(project, "compile_commands.json"));
+
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /compile_commands\.json: missing/);
+    assert.doesNotMatch(stdout, /Entries:/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native rejects oversized compile database before parsing", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await writeFile(join(project, "compile_commands.json"), `[${' '.repeat(10 * 1024 * 1024)}]\n`);
+
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /compile_commands\.json: missing/);
+    assert.doesNotMatch(stdout, /Entries:/);
   } finally {
     await rm(project, { recursive: true, force: true });
   }
