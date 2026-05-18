@@ -196,8 +196,20 @@ function toolVersion(name: string): string | undefined {
   return (result.stdout || result.stderr).split("\n")[0]?.trim() || "available";
 }
 
+function compileCommandsPath(): string | undefined {
+  const candidates = [
+    "compile_commands.json",
+    join("build", "compile_commands.json"),
+    join("cmake-build-debug", "compile_commands.json"),
+    join("cmake-build-release", "compile_commands.json"),
+  ];
+
+  return candidates.find((candidate) => existsSync(join(process.cwd(), candidate)));
+}
+
 function doctorNative(): void {
   let missing = 0;
+  const compileDb = compileCommandsPath();
   console.log("Code Archaeology native audit tool check:");
 
   for (const tool of nativeTools) {
@@ -210,11 +222,15 @@ function doctorNative(): void {
     }
   }
 
-  if (existsSync(join(process.cwd(), "compile_commands.json"))) {
-    console.log("✓ compile_commands.json: present in current repository");
+  if (compileDb) {
+    console.log(`✓ compile_commands.json: found at ${compileDb}`);
+    if (compileDb !== "compile_commands.json") {
+      console.log("  Consider linking it at the repository root for clang-tidy/cppcheck wrappers.");
+    }
   } else {
     console.log("- compile_commands.json: missing in current repository");
     console.log("  Generate one before C/C++/Ethernal restore-mode audits when possible.");
+    console.log("  Common command: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
   }
 
   if (missing > 0) {
