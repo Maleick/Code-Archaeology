@@ -27,7 +27,16 @@ SESSION_FILE="$ARCHAEOLOGY_DIR/session.json"
 # cannot enable unattended command execution by shipping .archaeology state.
 RESTORE_APPROVAL_ENV="HERMES_RESTORE_APPROVED"
 
+require_safe_archaeology_dir() {
+  if [[ -L "$ARCHAEOLOGY_DIR" ]]; then
+    echo "ERROR: Refusing to use symlinked Hermes archaeology directory: $ARCHAEOLOGY_DIR" >&2
+    exit 1
+  fi
+}
+
+require_safe_archaeology_dir
 mkdir -p "$ARCHAEOLOGY_DIR"
+require_safe_archaeology_dir
 
 block_session() {
   local reason="$1"
@@ -201,11 +210,13 @@ collect_native_audit_guidance() {
   - Cast/lifetime review candidates: $casts
   - C++ raw new/delete markers: $raw_deletes
 - Preferred audit order for Ethernal/native code:
-  1. Generate or refresh compile_commands.json before deep analysis.
-  2. Run clang-tidy/clang-analyzer with project compile flags.
-  3. Review ownership boundaries (raw pointers, smart pointers, malloc/free/new/delete pairs).
-  4. Check integer casts, buffer lengths, lifetime assumptions, and unchecked syscall/API results.
-  5. Gate any restore-mode edits with the native build and the narrowest available test binary.
+  1. Use an existing compile_commands.json when present; do not generate or refresh build metadata during survey/excavate flows.
+  2. If build metadata is absent, continue with AST/manual analysis and record the limitation.
+  3. Only invoke repository-controlled configure/build tools (CMake, Bear, intercept-build, compiler wrappers, or build hooks) with explicit operator approval and a sandbox.
+  4. Run clang-tidy/clang-analyzer with project compile flags only when safe metadata is available.
+  5. Review ownership boundaries (raw pointers, smart pointers, malloc/free/new/delete pairs).
+  6. Check integer casts, buffer lengths, lifetime assumptions, and unchecked syscall/API results.
+  7. Gate any restore-mode edits with the native build and the narrowest available test binary.
 EOF
 }
 

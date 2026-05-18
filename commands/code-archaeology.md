@@ -116,6 +116,6 @@ The expeditions MUST run in this order due to stratigraphic dependencies:
 | C | `clang-tidy`, `cppcheck` | `include-what-you-use`, CMake graph | `clang -fsyntax-only` | `clang-tidy` |
 | C++ | `clang-tidy`, `cppcheck` | `include-what-you-use`, CMake graph | `clang++ -fsyntax-only` | `clang-tidy` |
 
-For C/C++ and Ethernal audits, generate or refresh `compile_commands.json` first, then inspect ownership, bounds, integer casts, lifetimes, and unchecked API results.
+For C/C++ and Ethernal audits, use an existing `compile_commands.json` when present. Do **not** generate or refresh build metadata during survey/excavate flows; invoking repository-controlled configure or build scripts (for example CMake, Bear, or intercept-build) requires explicit operator approval and a sandbox. If build metadata is absent, continue with AST/manual analysis and record the limitation before proposing restore-mode edits.
 
 If tools are missing, falls back to AST-based manual analysis.
