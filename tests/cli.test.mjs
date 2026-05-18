@@ -14,7 +14,7 @@ const packageJson = JSON.parse(await readFile(join(root, "package.json"), "utf8"
 
 async function runCli(args, options = {}) {
   return execFileAsync(process.execPath, [cliPath, ...args], {
-    cwd: root,
+    cwd: options.cwd || root,
     env: { ...process.env, ...options.env },
   });
 }
@@ -85,6 +85,33 @@ test("doctor native alias reports optional C/C++ audit readiness", async () => {
   const { stdout } = await runCli(["doctor", "native"]);
 
   assert.match(stdout, /Code Archaeology native audit tool check/);
+});
+
+test("doctor --native detects compile database under build directory", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await mkdir(join(project, "build"), { recursive: true });
+    await writeFile(join(project, "build", "compile_commands.json"), "[]\n");
+
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /compile_commands\.json: found at build\/compile_commands\.json/);
+    assert.match(stdout, /Consider linking it at the repository root/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native suggests a CMake compile database command when missing", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /compile_commands\.json: missing/);
+    assert.match(stdout, /cmake -S \. -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
 });
 
 test("install-codex copies Codex skill into CODEX_HOME", async () => {
