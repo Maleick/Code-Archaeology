@@ -2,7 +2,7 @@
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { dirname, isAbsolute, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 import { isWindows } from "./platform.js";
@@ -205,8 +205,27 @@ function compileCommandsPath() {
     return candidates.find((candidate) => existsSync(join(process.cwd(), candidate)));
 }
 const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm)$/i;
+const windowsNetworkOrDevicePath = /^(?:\\\\|\/\/|\\\\[.?]\\)/;
+function isPathInside(parent, child) {
+    const relativePath = relative(parent, child);
+    return relativePath === "" || (!relativePath.startsWith("..") && !isAbsolute(relativePath));
+}
+function safeCompileCommandFilePath(compileCommandsPath, file, directory) {
+    if (windowsNetworkOrDevicePath.test(file) || (typeof directory === "string" && windowsNetworkOrDevicePath.test(directory))) {
+        return undefined;
+    }
+    const repositoryRoot = resolve(process.cwd());
+    const compileCommandsDirectory = dirname(compileCommandsPath);
+    const baseDirectory = typeof directory === "string"
+        ? isAbsolute(directory)
+            ? directory
+            : join(compileCommandsDirectory, directory)
+        : compileCommandsDirectory;
+    const candidate = resolve(isAbsolute(file) ? file : join(baseDirectory, file));
+    return isPathInside(repositoryRoot, candidate) ? candidate : undefined;
+}
 function compileCommandsDiagnostics(path) {
-    const absolutePath = isAbsolute(path) ? path : join(process.cwd(), path);
+    const absolutePath = resolve(isAbsolute(path) ? path : join(process.cwd(), path));
     try {
         const parsed = JSON.parse(readFileSync(absolutePath, "utf8"));
         if (!Array.isArray(parsed)) {
@@ -226,9 +245,8 @@ function compileCommandsDiagnostics(path) {
                 nativeEntryCount += 1;
             }
             const directory = entry.directory;
-            const baseDirectory = typeof directory === "string" ? directory : dirname(absolutePath);
-            const absoluteFile = isAbsolute(file) ? file : join(baseDirectory, file);
-            if (!existsSync(absoluteFile)) {
+            const safeFile = safeCompileCommandFilePath(absolutePath, file, directory);
+            if (safeFile !== undefined && !existsSync(safeFile)) {
                 missingFileCount += 1;
             }
         }
