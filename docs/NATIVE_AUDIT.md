@@ -21,6 +21,13 @@ From the target repository:
 opencode-code-archaeology doctor --native
 ```
 
+If the compilation database lives outside the common locations, point the doctor at it explicitly:
+
+```bash
+CODE_ARCHAEOLOGY_COMPILE_COMMANDS=out/debug/compile_commands.json \
+  opencode-code-archaeology doctor --native
+```
+
 Missing tools do not block survey-mode work, but restore-mode C/C++ edits should note absent `clang`, `clang++`, `clang-tidy`, `cppcheck`, or `cmake` in the expedition report.
 
 ## 3. Prioritize Risk Hotspots

@@ -102,6 +102,25 @@ test("doctor --native detects compile database under build directory", async () 
   }
 });
 
+test("doctor --native honors CODE_ARCHAEOLOGY_COMPILE_COMMANDS", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await mkdir(join(project, "out", "debug"), { recursive: true });
+    await writeFile(join(project, "out", "debug", "commands.json"), "[]\n");
+
+    const { stdout } = await runCli(["doctor", "--native"], {
+      cwd: project,
+      env: { CODE_ARCHAEOLOGY_COMPILE_COMMANDS: "out/debug/commands.json" },
+    });
+
+    assert.match(stdout, /compile_commands\.json: found at out\/debug\/commands\.json/);
+    assert.match(stdout, /Source: CODE_ARCHAEOLOGY_COMPILE_COMMANDS/);
+    assert.match(stdout, /Consider linking it at the repository root/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
 test("doctor --native suggests a CMake compile database command when missing", async () => {
   const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
   try {
