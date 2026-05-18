@@ -214,8 +214,78 @@ function toolVersion(name) {
     }
     return (result.stdout || result.stderr).split("\n")[0]?.trim() || "available";
 }
+function displayPath(path) {
+    const relativePath = relative(process.cwd(), path);
+    return relativePath && !relativePath.startsWith("..") ? relativePath : path;
+}
+function configuredCompileCommandsPath() {
+    const configured = process.env.CODE_ARCHAEOLOGY_COMPILE_COMMANDS?.trim();
+    if (!configured) {
+        return undefined;
+    }
+    const path = isAbsolute(configured) ? configured : join(process.cwd(), configured);
+    return existsSync(path) ? displayPath(path) : undefined;
+}
+function configuredCompileCommandsWarning() {
+    const configured = process.env.CODE_ARCHAEOLOGY_COMPILE_COMMANDS?.trim();
+    if (!configured) {
+        return undefined;
+    }
+    const path = isAbsolute(configured) ? configured : join(process.cwd(), configured);
+    return existsSync(path) ? undefined : displayPath(path);
+}
+function compileCommandsPath() {
+    const configured = configuredCompileCommandsPath();
+    if (configured) {
+        return configured;
+    }
+    const candidates = [
+        "compile_commands.json",
+        join("build", "compile_commands.json"),
+        join("cmake-build-debug", "compile_commands.json"),
+        join("cmake-build-release", "compile_commands.json"),
+    ];
+    return candidates.find((candidate) => existsSync(join(process.cwd(), candidate)));
+}
+const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm)$/i;
+function compileCommandsDiagnostics(path) {
+    const absolutePath = isAbsolute(path) ? path : join(process.cwd(), path);
+    try {
+        const parsed = JSON.parse(readFileSync(absolutePath, "utf8"));
+        if (!Array.isArray(parsed)) {
+            return undefined;
+        }
+        let nativeEntryCount = 0;
+        let missingFileCount = 0;
+        for (const entry of parsed) {
+            if (typeof entry !== "object" || entry === null) {
+                continue;
+            }
+            const file = entry.file;
+            if (typeof file !== "string") {
+                continue;
+            }
+            if (nativeSourceExtensions.test(file)) {
+                nativeEntryCount += 1;
+            }
+            const directory = entry.directory;
+            const baseDirectory = typeof directory === "string" ? directory : dirname(absolutePath);
+            const absoluteFile = isAbsolute(file) ? file : join(baseDirectory, file);
+            if (!existsSync(absoluteFile)) {
+                missingFileCount += 1;
+            }
+        }
+        return { entryCount: parsed.length, nativeEntryCount, missingFileCount };
+    }
+    catch {
+        return undefined;
+    }
+}
 function doctorNative() {
     let missing = 0;
+    const configuredCompileDb = configuredCompileCommandsPath();
+    const configuredCompileDbWarning = configuredCompileCommandsWarning();
+    const compileDb = compileCommandsPath();
     console.log("Code Archaeology native audit tool check:");
     for (const tool of nativeTools) {
         const version = toolVersion(tool.name);
@@ -227,12 +297,39 @@ function doctorNative() {
             console.log(`- ${tool.name}: missing (${tool.purpose})`);
         }
     }
-    if (existsSync(join(process.cwd(), "compile_commands.json"))) {
-        console.log("✓ compile_commands.json: present in current repository");
+    if (compileDb) {
+        console.log(`✓ compile_commands.json: found at ${compileDb}`);
+        const diagnostics = compileCommandsDiagnostics(compileDb);
+        if (diagnostics === undefined) {
+            console.log("  Warning: compile_commands.json is not a readable JSON array; native audit tools may ignore it.");
+        }
+        else {
+            console.log(`  Entries: ${diagnostics.entryCount}`);
+            console.log(`  Native source entries: ${diagnostics.nativeEntryCount}`);
+            if (diagnostics.entryCount === 0) {
+                console.log("  Warning: compile_commands.json has no entries; native audit coverage will be empty.");
+            }
+            else if (diagnostics.nativeEntryCount === 0) {
+                console.log("  Warning: compile_commands.json has no C/C++ source entries; native audit coverage may be empty.");
+            }
+            if (diagnostics.missingFileCount > 0) {
+                console.log(`  Warning: ${diagnostics.missingFileCount} compile database entries reference missing files.`);
+            }
+        }
+        if (configuredCompileDb) {
+            console.log("  Source: CODE_ARCHAEOLOGY_COMPILE_COMMANDS");
+        }
+        if (compileDb !== "compile_commands.json") {
+            console.log("  Consider linking it at the repository root for clang-tidy/cppcheck wrappers.");
+        }
     }
     else {
         console.log("- compile_commands.json: missing in current repository");
+        if (configuredCompileDbWarning) {
+            console.log(`  Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS points to missing file ${configuredCompileDbWarning}`);
+        }
         console.log("  Generate one before C/C++/Ethernal restore-mode audits when possible.");
+        console.log("  Common command: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
     }
     if (missing > 0) {
         console.log("Optional tools are missing; Code Archaeology can still fall back to manual AST review.");
