@@ -97,6 +97,7 @@ test("doctor --native detects compile database under build directory", async () 
 
     assert.match(stdout, /compile_commands\.json: found at build\/compile_commands\.json/);
     assert.match(stdout, /Entries: 0/);
+    assert.match(stdout, /Warning: compile_commands\.json has no entries/);
     assert.match(stdout, /Consider linking it at the repository root/);
   } finally {
     await rm(project, { recursive: true, force: true });
@@ -116,6 +117,7 @@ test("doctor --native honors CODE_ARCHAEOLOGY_COMPILE_COMMANDS", async () => {
 
     assert.match(stdout, /compile_commands\.json: found at out\/debug\/commands\.json/);
     assert.match(stdout, /Entries: 0/);
+    assert.match(stdout, /Warning: compile_commands\.json has no entries/);
     assert.match(stdout, /Source: CODE_ARCHAEOLOGY_COMPILE_COMMANDS/);
     assert.match(stdout, /Consider linking it at the repository root/);
   } finally {
