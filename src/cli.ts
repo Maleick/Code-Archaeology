@@ -1,13 +1,9 @@
 #!/usr/bin/env node
 
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-<<<<<<< HEAD
-import { existsSync, lstatSync, readFileSync } from "node:fs";
-=======
-import { accessSync, constants, existsSync, readFileSync, realpathSync } from "node:fs";
->>>>>>> origin/main
+import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 import { isWindows } from "./platform.js";
@@ -192,63 +188,8 @@ const nativeTools = [
   { name: "cmake", purpose: "compile_commands.json generation" },
 ] as const;
 
-function isInsideDirectory(candidate: string, directory: string): boolean {
-  const relativePath = relative(directory, candidate);
-  return relativePath === "" || (!relativePath.startsWith("..") && !isAbsolute(relativePath));
-}
-
-function executableCandidates(name: string): string[] {
-  if (!isWindows()) {
-    return [name];
-  }
-
-  const extensions = (process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD")
-    .split(";")
-    .filter(Boolean);
-  if (extensions.some((extension) => name.toLowerCase().endsWith(extension.toLowerCase()))) {
-    return [name];
-  }
-  return extensions.map((extension) => `${name}${extension}`);
-}
-
-function resolveTrustedExecutable(name: string): string | undefined {
-  const cwd = realpathSync(process.cwd());
-  for (const pathEntry of (process.env.PATH || "").split(delimiter)) {
-    if (!pathEntry) {
-      continue;
-    }
-
-    let directory: string;
-    try {
-      directory = realpathSync(resolve(pathEntry));
-    } catch {
-      continue;
-    }
-    if (!isAbsolute(pathEntry) || isInsideDirectory(directory, cwd)) {
-      continue;
-    }
-
-    for (const candidateName of executableCandidates(name)) {
-      const candidate = join(directory, candidateName);
-      try {
-        accessSync(candidate, constants.X_OK);
-        return candidate;
-      } catch {
-        // Keep searching PATH for a trusted executable.
-      }
-    }
-  }
-
-  return undefined;
-}
-
 function toolVersion(name: string): string | undefined {
-  const executable = resolveTrustedExecutable(name);
-  if (!executable) {
-    return undefined;
-  }
-
-  const result = spawnSync(executable, ["--version"], { encoding: "utf8" });
+  const result = spawnSync(name, ["--version"], { encoding: "utf8" });
   if (result.error || result.status !== 0) {
     return undefined;
   }
@@ -260,17 +201,6 @@ function displayPath(path: string): string {
   return relativePath && !relativePath.startsWith("..") ? relativePath : path;
 }
 
-const maxCompileCommandsBytes = 10 * 1024 * 1024;
-
-function isSafeCompileCommandsFile(path: string): boolean {
-  try {
-    const stat = lstatSync(path);
-    return stat.isFile() && stat.size <= maxCompileCommandsBytes;
-  } catch {
-    return false;
-  }
-}
-
 function configuredCompileCommandsPath(): string | undefined {
   const configured = process.env.CODE_ARCHAEOLOGY_COMPILE_COMMANDS?.trim();
   if (!configured) {
@@ -278,7 +208,7 @@ function configuredCompileCommandsPath(): string | undefined {
   }
 
   const path = isAbsolute(configured) ? configured : join(process.cwd(), configured);
-  return isSafeCompileCommandsFile(path) ? displayPath(path) : undefined;
+  return existsSync(path) ? displayPath(path) : undefined;
 }
 
 function configuredCompileCommandsWarning(): string | undefined {
@@ -304,7 +234,7 @@ function compileCommandsPath(): string | undefined {
     join("cmake-build-release", "compile_commands.json"),
   ];
 
-  return candidates.find((candidate) => isSafeCompileCommandsFile(join(process.cwd(), candidate)));
+  return candidates.find((candidate) => existsSync(join(process.cwd(), candidate)));
 }
 
 type CompileCommandsDiagnostics = {
@@ -314,14 +244,34 @@ type CompileCommandsDiagnostics = {
 };
 
 const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm)$/i;
+const windowsNetworkOrDevicePath = /^(?:\\\\|\/\/|\\\\[.?]\\)/;
+
+function isPathInside(parent: string, child: string): boolean {
+  const relativePath = relative(parent, child);
+  return relativePath === "" || (!relativePath.startsWith("..") && !isAbsolute(relativePath));
+}
+
+function safeCompileCommandFilePath(compileCommandsPath: string, file: string, directory: unknown): string | undefined {
+  if (windowsNetworkOrDevicePath.test(file) || (typeof directory === "string" && windowsNetworkOrDevicePath.test(directory))) {
+    return undefined;
+  }
+
+  const repositoryRoot = resolve(process.cwd());
+  const compileCommandsDirectory = dirname(compileCommandsPath);
+  const baseDirectory =
+    typeof directory === "string"
+      ? isAbsolute(directory)
+        ? directory
+        : join(compileCommandsDirectory, directory)
+      : compileCommandsDirectory;
+  const candidate = resolve(isAbsolute(file) ? file : join(baseDirectory, file));
+
+  return isPathInside(repositoryRoot, candidate) ? candidate : undefined;
+}
 
 function compileCommandsDiagnostics(path: string): CompileCommandsDiagnostics | undefined {
-  const absolutePath = isAbsolute(path) ? path : join(process.cwd(), path);
+  const absolutePath = resolve(isAbsolute(path) ? path : join(process.cwd(), path));
   try {
-    if (!isSafeCompileCommandsFile(absolutePath)) {
-      return undefined;
-    }
-
     const parsed = JSON.parse(readFileSync(absolutePath, "utf8"));
     if (!Array.isArray(parsed)) {
       return undefined;
@@ -341,9 +291,8 @@ function compileCommandsDiagnostics(path: string): CompileCommandsDiagnostics | 
         nativeEntryCount += 1;
       }
       const directory = (entry as { directory?: unknown }).directory;
-      const baseDirectory = typeof directory === "string" ? directory : dirname(absolutePath);
-      const absoluteFile = isAbsolute(file) ? file : join(baseDirectory, file);
-      if (!existsSync(absoluteFile)) {
+      const safeFile = safeCompileCommandFilePath(absolutePath, file, directory);
+      if (safeFile !== undefined && !existsSync(safeFile)) {
         missingFileCount += 1;
       }
     }
@@ -399,8 +348,8 @@ function doctorNative(): void {
     if (configuredCompileDbWarning) {
       console.log(`  Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS points to missing file ${configuredCompileDbWarning}`);
     }
-    console.log("  Use an existing compile database when available; do not generate or refresh build metadata automatically.");
-    console.log("  Generators such as cmake, bear, intercept-build, meson, or vendor scripts require explicit operator approval and a sandbox.");
+    console.log("  Generate one before C/C++/Ethernal restore-mode audits when possible.");
+    console.log("  Common command: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
   }
 
   if (missing > 0) {

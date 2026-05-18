@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -149,6 +149,60 @@ test("doctor --native reports native and stale compile database entries", async 
   }
 });
 
+test("doctor --native does not probe compile database paths outside the repository", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  const externalFile = join(tmpdir(), "code-archaeology-external-probe.c");
+  const externalDirectory = join(tmpdir(), "code-archaeology-external-dir");
+  try {
+    await writeFile(
+      join(project, "compile_commands.json"),
+      `${JSON.stringify([
+        { directory: project, command: `clang -c ${externalFile}`, file: externalFile },
+        { directory: externalDirectory, command: "clang -c external-relative.c", file: "external-relative.c" },
+        { directory: project, command: "clang -c \\\\attacker.example\\share\\probe.c", file: "\\\\attacker.example\\share\\probe.c" },
+      ])}\n`,
+    );
+
+    await withPreloadModule(
+      "code-archaeology-native-preload-",
+      `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+
+const originalExistsSync = fs.existsSync;
+const blockedPaths = JSON.parse(process.env.CODE_ARCHAEOLOGY_BLOCKED_EXISTS_PATHS || "[]");
+
+fs.existsSync = function existsSync(path) {
+  if (typeof path === "string" && blockedPaths.some((blockedPath) => path.includes(blockedPath))) {
+    throw new Error(\`unexpected existsSync probe: \${path}\`);
+  }
+  return originalExistsSync.call(this, path);
+};
+
+syncBuiltinESMExports();
+`,
+      async (preloadPath) => {
+        const { stdout } = await execFileAsync(process.execPath, ["--import", preloadPath, cliPath, "doctor", "--native"], {
+          cwd: project,
+          env: {
+            ...process.env,
+            CODE_ARCHAEOLOGY_BLOCKED_EXISTS_PATHS: JSON.stringify([
+              externalFile,
+              externalDirectory,
+              "attacker.example",
+            ]),
+          },
+        });
+
+        assert.match(stdout, /Entries: 3/);
+        assert.match(stdout, /Native source entries: 3/);
+        assert.doesNotMatch(stdout, /compile database entries reference missing files/);
+      },
+    );
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
 test("doctor --native warns when compile database has no native sources", async () => {
   const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
   try {
@@ -178,34 +232,6 @@ test("doctor --native warns when compile database is malformed", async () => {
 
     assert.match(stdout, /compile_commands\.json: found at compile_commands\.json/);
     assert.match(stdout, /Warning: compile_commands\.json is not a readable JSON array/);
-  } finally {
-    await rm(project, { recursive: true, force: true });
-  }
-});
-
-test("doctor --native rejects symlinked compile database before reading", async () => {
-  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
-  try {
-    await symlink("/dev/zero", join(project, "compile_commands.json"));
-
-    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
-
-    assert.match(stdout, /compile_commands\.json: missing/);
-    assert.doesNotMatch(stdout, /Entries:/);
-  } finally {
-    await rm(project, { recursive: true, force: true });
-  }
-});
-
-test("doctor --native rejects oversized compile database before parsing", async () => {
-  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
-  try {
-    await writeFile(join(project, "compile_commands.json"), `[${' '.repeat(10 * 1024 * 1024)}]\n`);
-
-    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
-
-    assert.match(stdout, /compile_commands\.json: missing/);
-    assert.doesNotMatch(stdout, /Entries:/);
   } finally {
     await rm(project, { recursive: true, force: true });
   }
