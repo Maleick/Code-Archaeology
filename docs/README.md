@@ -10,6 +10,7 @@ The public landing page is [`index.html`](index.html). These Markdown files rema
 
 - [Install Guide](INSTALL.md)
 - [Architecture](ARCHITECTURE.md)
+- [Native and Ethernal Audit Playbook](NATIVE_AUDIT.md)
 - [Release Process](RELEASE.md)
 - [Security Audit](SECURITY_AUDIT.md)
 - [Repository README](../README.md)
