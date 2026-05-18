@@ -3,7 +3,21 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+PACKAGE_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+resolve_repo_root() {
+  local requested="${CODE_ARCHAEOLOGY_REPO:-$PACKAGE_ROOT}"
+  if [[ ! -d "$requested" ]]; then
+    echo "ERROR: CODE_ARCHAEOLOGY_REPO is not a directory: $requested" >&2
+    exit 1
+  fi
+  (cd "$requested" && git rev-parse --show-toplevel) 2>/dev/null || {
+    echo "ERROR: CODE_ARCHAEOLOGY_REPO must point inside a git repository: $requested" >&2
+    exit 1
+  }
+}
+
+REPO_ROOT="$(resolve_repo_root)"
 
 ARCHAEOLOGY_DIR="$REPO_ROOT/.archaeology"
 SESSION_FILE="$ARCHAEOLOGY_DIR/session.json"
