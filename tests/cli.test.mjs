@@ -88,6 +88,16 @@ test("doctor native alias reports optional C/C++ audit readiness", async () => {
   assert.match(stdout, /Code Archaeology native audit tool check/);
 });
 
+test("native audit docs forbid automatic build metadata generation", async () => {
+  const playbook = await readFile(join(root, "docs", "NATIVE_AUDIT.md"), "utf8");
+
+  assert.match(playbook, /Prefer an existing `compile_commands\.json`/);
+  assert.match(playbook, /do not generate or refresh build metadata automatically/);
+  assert.match(playbook, /explicit operator approval and an appropriate sandbox/);
+  assert.doesNotMatch(playbook, /cmake -S \. -B build/);
+  assert.doesNotMatch(playbook, /ln -sf build\/compile_commands\.json compile_commands\.json/);
+});
+
 test("doctor --native skips repository-local tool shims on PATH", async () => {
   const repository = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
   const markerPath = join(repository, "marker.log");

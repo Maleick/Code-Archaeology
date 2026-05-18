@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { accessSync, constants, existsSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -181,12 +181,18 @@ function executableCandidates(name) {
     return extensions.map((extension) => `${name}${extension}`);
 }
 function resolveTrustedExecutable(name) {
-    const cwd = resolve(process.cwd());
+    const cwd = realpathSync(process.cwd());
     for (const pathEntry of (process.env.PATH || "").split(delimiter)) {
         if (!pathEntry) {
             continue;
         }
-        const directory = resolve(pathEntry);
+        let directory;
+        try {
+            directory = realpathSync(resolve(pathEntry));
+        }
+        catch {
+            continue;
+        }
         if (!isAbsolute(pathEntry) || isInsideDirectory(directory, cwd)) {
             continue;
         }
@@ -328,8 +334,8 @@ function doctorNative() {
         if (configuredCompileDbWarning) {
             console.log(`  Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS points to missing file ${configuredCompileDbWarning}`);
         }
-        console.log("  Generate one before C/C++/Ethernal restore-mode audits when possible.");
-        console.log("  Common command: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
+        console.log("  Use an existing compile database when available; do not generate or refresh build metadata automatically.");
+        console.log("  Generators such as cmake, bear, intercept-build, meson, or vendor scripts require explicit operator approval and a sandbox.");
     }
     if (missing > 0) {
         console.log("Optional tools are missing; Code Archaeology can still fall back to manual AST review.");

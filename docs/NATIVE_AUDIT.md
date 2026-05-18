@@ -4,14 +4,15 @@ This playbook gives Hermes, Codex, and OpenCode a repeatable checklist for C/C++
 
 ## 1. Capture the Build Context
 
-Prefer a fresh compilation database over ad-hoc compiler guesses:
+Prefer an existing `compile_commands.json` over ad-hoc compiler guesses. Check common locations first:
 
 ```bash
-cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-ln -sf build/compile_commands.json compile_commands.json
+find . -name compile_commands.json -not -path '*/node_modules/*' -not -path '*/.git/*'
 ```
 
-If the repository is not CMake-based, use the project-native generator (`bear`, `intercept-build`, `meson compile`, or vendor build scripts) and record the command in `.archaeology/site_survey.md`.
+During Hermes cron, survey, or excavate runs, **do not generate or refresh build metadata automatically**. Commands such as `cmake`, `bear`, `intercept-build`, `meson setup`, `meson compile`, or vendor build scripts execute repository-controlled build logic and can have side effects. They require explicit operator approval and an appropriate sandbox before use.
+
+If build metadata is missing, continue with source inventory, AST/manual analysis, and conservative reporting. Record the limitation in `.archaeology/site_survey.md` and defer restore-mode native edits that depend on exact compiler flags, generated headers, or target-specific defines.
 
 ## 2. Run the Native Doctor
 
