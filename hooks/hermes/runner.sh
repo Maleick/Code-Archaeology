@@ -177,11 +177,13 @@ collect_native_audit_guidance() {
 - C/C++ corpus detected: $c C, $cpp C++, $h C headers, $hpp C++ headers.
 - Build metadata detected: $cmake CMakeLists.txt, $compile_commands compile_commands.json.
 - Preferred audit order for Ethernal/native code:
-  1. Generate or refresh compile_commands.json before deep analysis.
-  2. Run clang-tidy/clang-analyzer with project compile flags.
-  3. Review ownership boundaries (raw pointers, smart pointers, malloc/free/new/delete pairs).
-  4. Check integer casts, buffer lengths, lifetime assumptions, and unchecked syscall/API results.
-  5. Gate any restore-mode edits with the native build and the narrowest available test binary.
+  1. Use an existing compile_commands.json when present; do not generate or refresh build metadata during survey/excavate flows.
+  2. If build metadata is absent, continue with AST/manual analysis and record the limitation.
+  3. Only invoke repository-controlled configure/build tools (CMake, Bear, intercept-build, compiler wrappers, or build hooks) with explicit operator approval and a sandbox.
+  4. Run clang-tidy/clang-analyzer with project compile flags only when safe metadata is available.
+  5. Review ownership boundaries (raw pointers, smart pointers, malloc/free/new/delete pairs).
+  6. Check integer casts, buffer lengths, lifetime assumptions, and unchecked syscall/API results.
+  7. Gate any restore-mode edits with the native build and the narrowest available test binary.
 EOF
 }
 

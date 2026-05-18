@@ -126,7 +126,7 @@ bash hooks/hermes/runner.sh
 | C | `clang-tidy`, `cppcheck` | `include-what-you-use`, CMake graph | `clang -fsyntax-only` | `clang-tidy` |
 | C++ | `clang-tidy`, `cppcheck` | `include-what-you-use`, CMake graph | `clang++ -fsyntax-only` | `clang-tidy` |
 
-For C/C++ and Ethernal audits, prefer a fresh `compile_commands.json`, then review ownership, buffer bounds, integer casts, lifetime assumptions, and unchecked API results before proposing restore-mode edits.
+For C/C++ and Ethernal audits, use an existing `compile_commands.json` when present. Do **not** generate or refresh build metadata during survey/excavate flows; invoking repository-controlled configure or build scripts (for example CMake, Bear, or intercept-build) requires explicit operator approval and a sandbox. If build metadata is absent, continue with AST/manual analysis and record the limitation before proposing restore-mode edits.
 
 If tools are missing, the skill falls back to AST-based manual analysis.
 
