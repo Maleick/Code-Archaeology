@@ -86,6 +86,35 @@ test("Hermes runner can target a separate repository via CODE_ARCHAEOLOGY_REPO",
   }
 });
 
+test("Hermes runner rejects a symlinked target archaeology directory", async () => {
+  const packageRepo = await makeHookRepo();
+  const targetRepo = await makeHookRepo();
+  const externalDir = await mkdtemp(join(tmpdir(), "code-archaeology-external-"));
+  const victimReport = join(externalDir, "expedition1-report.md");
+  const victimContent = "do not overwrite\n";
+  try {
+    await writeFile(victimReport, victimContent);
+    await symlink(externalDir, join(targetRepo, ".archaeology"));
+
+    await assert.rejects(
+      execFileAsync("bash", [join(packageRepo, "hooks", "hermes", "runner.sh")], {
+        cwd: packageRepo,
+        env: { ...process.env, CODE_ARCHAEOLOGY_REPO: targetRepo },
+      }),
+      /Refusing to use symlinked Hermes archaeology directory/,
+    );
+
+    const archaeologyStat = await lstat(join(targetRepo, ".archaeology"));
+    assert.equal(archaeologyStat.isSymbolicLink(), true);
+    assert.equal(await readFile(victimReport, "utf8"), victimContent);
+    await assert.rejects(readFile(join(externalDir, "session.json"), "utf8"), { code: "ENOENT" });
+  } finally {
+    await rm(packageRepo, { recursive: true, force: true });
+    await rm(targetRepo, { recursive: true, force: true });
+    await rm(externalDir, { recursive: true, force: true });
+  }
+});
+
 test("Hermes runner rejects CODE_ARCHAEOLOGY_REPO outside a git repository", async () => {
   const packageRepo = await makeHookRepo();
   const targetDir = await mkdtemp(join(tmpdir(), "code-archaeology-nongit-"));
