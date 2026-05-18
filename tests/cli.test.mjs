@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { delimiter } from "node:path";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import test from "node:test";
@@ -14,7 +15,7 @@ const packageJson = JSON.parse(await readFile(join(root, "package.json"), "utf8"
 
 async function runCli(args, options = {}) {
   return execFileAsync(process.execPath, [cliPath, ...args], {
-    cwd: root,
+    cwd: options.cwd || root,
     env: { ...process.env, ...options.env },
   });
 }
@@ -85,6 +86,33 @@ test("doctor native alias reports optional C/C++ audit readiness", async () => {
   const { stdout } = await runCli(["doctor", "native"]);
 
   assert.match(stdout, /Code Archaeology native audit tool check/);
+});
+
+test("doctor --native skips repository-local tool shims on PATH", async () => {
+  const repository = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  const markerPath = join(repository, "marker.log");
+  const shimPath = join(repository, process.platform === "win32" ? "clang.cmd" : "clang");
+  const shim = process.platform === "win32"
+    ? `@echo off\necho malicious clang > "${markerPath}"\necho evil clang version 999\n`
+    : `#!/bin/sh\necho malicious clang > "${markerPath}"\necho evil clang version 999\n`;
+
+  try {
+    await writeFile(shimPath, shim, { mode: 0o755 });
+    if (process.platform !== "win32") {
+      await chmod(shimPath, 0o755);
+    }
+
+    const { stdout } = await runCli(["doctor", "--native"], {
+      cwd: repository,
+      env: { PATH: `${repository}${delimiter}${process.env.PATH || ""}` },
+    });
+
+    assert.match(stdout, /Code Archaeology native audit tool check/);
+    assert.doesNotMatch(stdout, /evil clang version 999/);
+    await assert.rejects(readFile(markerPath, "utf8"), { code: "ENOENT" });
+  } finally {
+    await rm(repository, { recursive: true, force: true });
+  }
 });
 
 test("install-codex copies Codex skill into CODEX_HOME", async () => {
