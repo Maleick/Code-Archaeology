@@ -211,6 +211,16 @@ function configuredCompileCommandsPath(): string | undefined {
   return existsSync(path) ? displayPath(path) : undefined;
 }
 
+function configuredCompileCommandsWarning(): string | undefined {
+  const configured = process.env.CODE_ARCHAEOLOGY_COMPILE_COMMANDS?.trim();
+  if (!configured) {
+    return undefined;
+  }
+
+  const path = isAbsolute(configured) ? configured : join(process.cwd(), configured);
+  return existsSync(path) ? undefined : displayPath(path);
+}
+
 function compileCommandsPath(): string | undefined {
   const configured = configuredCompileCommandsPath();
   if (configured) {
@@ -240,6 +250,7 @@ function compileCommandsEntryCount(path: string): number | undefined {
 function doctorNative(): void {
   let missing = 0;
   const configuredCompileDb = configuredCompileCommandsPath();
+  const configuredCompileDbWarning = configuredCompileCommandsWarning();
   const compileDb = compileCommandsPath();
   console.log("Code Archaeology native audit tool check:");
 
@@ -269,6 +280,9 @@ function doctorNative(): void {
     }
   } else {
     console.log("- compile_commands.json: missing in current repository");
+    if (configuredCompileDbWarning) {
+      console.log(`  Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS points to missing file ${configuredCompileDbWarning}`);
+    }
     console.log("  Generate one before C/C++/Ethernal restore-mode audits when possible.");
     console.log("  Common command: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
   }

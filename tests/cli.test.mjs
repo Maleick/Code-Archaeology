@@ -149,6 +149,22 @@ test("doctor --native suggests a CMake compile database command when missing", a
   }
 });
 
+test("doctor --native warns when CODE_ARCHAEOLOGY_COMPILE_COMMANDS is missing", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    const { stdout } = await runCli(["doctor", "--native"], {
+      cwd: project,
+      env: { CODE_ARCHAEOLOGY_COMPILE_COMMANDS: "out/missing-commands.json" },
+    });
+
+    assert.match(stdout, /compile_commands\.json: missing/);
+    assert.match(stdout, /Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS points to missing file out\/missing-commands\.json/);
+    assert.match(stdout, /cmake -S \. -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
 test("install-codex copies Codex skill into CODEX_HOME", async () => {
   const codexHome = await mkdtemp(join(tmpdir(), "code-archaeology-codex-"));
   try {
