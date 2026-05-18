@@ -122,9 +122,9 @@ test("Hermes runner survey report includes C/C++ audit inventory", async () => {
     assert.match(report, /\| C\+\+ headers \| 1 \|/);
     assert.match(report, /## C\/C\+\+ \/ Ethernal Audit Notes/);
     assert.match(report, /compile_commands\.json/);
-    assert.match(report, /Fast risk inventory for triage/);
-    assert.match(report, /Manual allocation\/free markers: 2/);
-    assert.match(report, /Raw copy\/format memory markers: 1/);
+    assert.match(report, /do not generate or refresh build metadata/);
+    assert.match(report, /explicit operator approval and a sandbox/);
+    assert.doesNotMatch(report, /Generate or refresh compile_commands\.json before deep analysis/);
     assert.match(report, /ownership boundaries/);
   } finally {
     await rm(repo, { recursive: true, force: true });
