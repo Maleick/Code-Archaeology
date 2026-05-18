@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -196,6 +196,16 @@ function compileCommandsPath() {
     ];
     return candidates.find((candidate) => existsSync(join(process.cwd(), candidate)));
 }
+function compileCommandsEntryCount(path) {
+    const absolutePath = isAbsolute(path) ? path : join(process.cwd(), path);
+    try {
+        const parsed = JSON.parse(readFileSync(absolutePath, "utf8"));
+        return Array.isArray(parsed) ? parsed.length : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
 function doctorNative() {
     let missing = 0;
     const configuredCompileDb = configuredCompileCommandsPath();
@@ -213,6 +223,13 @@ function doctorNative() {
     }
     if (compileDb) {
         console.log(`✓ compile_commands.json: found at ${compileDb}`);
+        const entryCount = compileCommandsEntryCount(compileDb);
+        if (entryCount === undefined) {
+            console.log("  Warning: compile_commands.json is not a readable JSON array; native audit tools may ignore it.");
+        }
+        else {
+            console.log(`  Entries: ${entryCount}`);
+        }
         if (configuredCompileDb) {
             console.log("  Source: CODE_ARCHAEOLOGY_COMPILE_COMMANDS");
         }
