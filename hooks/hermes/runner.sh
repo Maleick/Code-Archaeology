@@ -27,7 +27,16 @@ SESSION_FILE="$ARCHAEOLOGY_DIR/session.json"
 # cannot enable unattended command execution by shipping .archaeology state.
 RESTORE_APPROVAL_ENV="HERMES_RESTORE_APPROVED"
 
+require_safe_archaeology_dir() {
+  if [[ -L "$ARCHAEOLOGY_DIR" ]]; then
+    echo "ERROR: Refusing to use symlinked Hermes archaeology directory: $ARCHAEOLOGY_DIR" >&2
+    exit 1
+  fi
+}
+
+require_safe_archaeology_dir
 mkdir -p "$ARCHAEOLOGY_DIR"
+require_safe_archaeology_dir
 
 block_session() {
   local reason="$1"
