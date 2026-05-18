@@ -103,6 +103,31 @@ test("Hermes runner rejects CODE_ARCHAEOLOGY_REPO outside a git repository", asy
   }
 });
 
+test("Hermes runner survey report includes C/C++ audit inventory", async () => {
+  const repo = await makeHookRepo();
+  try {
+    await writeFile(join(repo, "engine.c"), "int main(void) { return 0; }\n");
+    await writeFile(join(repo, "renderer.cpp"), "int render() { return 0; }\n");
+    await writeFile(join(repo, "renderer.hpp"), "int render();\n");
+    await writeFile(join(repo, "CMakeLists.txt"), "cmake_minimum_required(VERSION 3.20)\n");
+    await execFileAsync("git", ["add", "."], { cwd: repo });
+    await execFileAsync("git", ["commit", "-m", "add native fixtures"], { cwd: repo });
+
+    await execFileAsync("bash", [join(repo, "hooks", "hermes", "runner.sh")], { cwd: repo });
+
+    const report = await readFile(join(repo, ".archaeology", "expedition1-report.md"), "utf8");
+    assert.match(report, /## Language Inventory/);
+    assert.match(report, /\| C \| 1 \|/);
+    assert.match(report, /\| C\+\+ \| 1 \|/);
+    assert.match(report, /\| C\+\+ headers \| 1 \|/);
+    assert.match(report, /## C\/C\+\+ \/ Ethernal Audit Notes/);
+    assert.match(report, /compile_commands\.json/);
+    assert.match(report, /ownership boundaries/);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+});
+
 test("Hermes runner initializes a valid shared session without current_phase", async () => {
   const repo = await makeHookRepo();
   try {

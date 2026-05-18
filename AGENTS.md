@@ -123,6 +123,10 @@ bash hooks/hermes/runner.sh
 | Python | `vulture` | `pydeps` | `mypy` | `pylint` |
 | Go | `deadcode` | `godepgraph` | `go vet` | `golangci-lint` |
 | Rust | `cargo-udeps` | `cargo-deps` | `rustc` | `clippy` |
+| C | `clang-tidy`, `cppcheck` | `include-what-you-use`, CMake graph | `clang -fsyntax-only` | `clang-tidy` |
+| C++ | `clang-tidy`, `cppcheck` | `include-what-you-use`, CMake graph | `clang++ -fsyntax-only` | `clang-tidy` |
+
+For C/C++ and Ethernal audits, prefer a fresh `compile_commands.json`, then review ownership, buffer bounds, integer casts, lifetime assumptions, and unchecked API results before proposing restore-mode edits.
 
 If tools are missing, the skill falls back to AST-based manual analysis.
 
