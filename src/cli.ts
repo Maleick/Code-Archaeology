@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+<<<<<<< HEAD
+import { existsSync, lstatSync, readFileSync } from "node:fs";
+=======
 import { accessSync, constants, existsSync, readFileSync, realpathSync } from "node:fs";
+>>>>>>> origin/main
 import { spawnSync } from "node:child_process";
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -256,6 +260,17 @@ function displayPath(path: string): string {
   return relativePath && !relativePath.startsWith("..") ? relativePath : path;
 }
 
+const maxCompileCommandsBytes = 10 * 1024 * 1024;
+
+function isSafeCompileCommandsFile(path: string): boolean {
+  try {
+    const stat = lstatSync(path);
+    return stat.isFile() && stat.size <= maxCompileCommandsBytes;
+  } catch {
+    return false;
+  }
+}
+
 function configuredCompileCommandsPath(): string | undefined {
   const configured = process.env.CODE_ARCHAEOLOGY_COMPILE_COMMANDS?.trim();
   if (!configured) {
@@ -263,7 +278,7 @@ function configuredCompileCommandsPath(): string | undefined {
   }
 
   const path = isAbsolute(configured) ? configured : join(process.cwd(), configured);
-  return existsSync(path) ? displayPath(path) : undefined;
+  return isSafeCompileCommandsFile(path) ? displayPath(path) : undefined;
 }
 
 function configuredCompileCommandsWarning(): string | undefined {
@@ -289,7 +304,7 @@ function compileCommandsPath(): string | undefined {
     join("cmake-build-release", "compile_commands.json"),
   ];
 
-  return candidates.find((candidate) => existsSync(join(process.cwd(), candidate)));
+  return candidates.find((candidate) => isSafeCompileCommandsFile(join(process.cwd(), candidate)));
 }
 
 type CompileCommandsDiagnostics = {
@@ -303,6 +318,10 @@ const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm)$/i;
 function compileCommandsDiagnostics(path: string): CompileCommandsDiagnostics | undefined {
   const absolutePath = isAbsolute(path) ? path : join(process.cwd(), path);
   try {
+    if (!isSafeCompileCommandsFile(absolutePath)) {
+      return undefined;
+    }
+
     const parsed = JSON.parse(readFileSync(absolutePath, "utf8"));
     if (!Array.isArray(parsed)) {
       return undefined;

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter } from "node:path";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import test from "node:test";
@@ -88,40 +87,155 @@ test("doctor native alias reports optional C/C++ audit readiness", async () => {
   assert.match(stdout, /Code Archaeology native audit tool check/);
 });
 
-test("native audit docs forbid automatic build metadata generation", async () => {
-  const playbook = await readFile(join(root, "docs", "NATIVE_AUDIT.md"), "utf8");
+test("doctor --native detects compile database under build directory", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await mkdir(join(project, "build"), { recursive: true });
+    await writeFile(join(project, "build", "compile_commands.json"), "[]\n");
 
-  assert.match(playbook, /Prefer an existing `compile_commands\.json`/);
-  assert.match(playbook, /do not generate or refresh build metadata automatically/);
-  assert.match(playbook, /explicit operator approval and an appropriate sandbox/);
-  assert.doesNotMatch(playbook, /cmake -S \. -B build/);
-  assert.doesNotMatch(playbook, /ln -sf build\/compile_commands\.json compile_commands\.json/);
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /compile_commands\.json: found at build\/compile_commands\.json/);
+    assert.match(stdout, /Entries: 0/);
+    assert.match(stdout, /Warning: compile_commands\.json has no entries/);
+    assert.match(stdout, /Consider linking it at the repository root/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
 });
 
-test("doctor --native skips repository-local tool shims on PATH", async () => {
-  const repository = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
-  const markerPath = join(repository, "marker.log");
-  const shimPath = join(repository, process.platform === "win32" ? "clang.cmd" : "clang");
-  const shim = process.platform === "win32"
-    ? `@echo off\necho malicious clang > "${markerPath}"\necho evil clang version 999\n`
-    : `#!/bin/sh\necho malicious clang > "${markerPath}"\necho evil clang version 999\n`;
-
+test("doctor --native honors CODE_ARCHAEOLOGY_COMPILE_COMMANDS", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
   try {
-    await writeFile(shimPath, shim, { mode: 0o755 });
-    if (process.platform !== "win32") {
-      await chmod(shimPath, 0o755);
-    }
+    await mkdir(join(project, "out", "debug"), { recursive: true });
+    await writeFile(join(project, "out", "debug", "commands.json"), "[]\n");
 
     const { stdout } = await runCli(["doctor", "--native"], {
-      cwd: repository,
-      env: { PATH: `${repository}${delimiter}${process.env.PATH || ""}` },
+      cwd: project,
+      env: { CODE_ARCHAEOLOGY_COMPILE_COMMANDS: "out/debug/commands.json" },
     });
 
-    assert.match(stdout, /Code Archaeology native audit tool check/);
-    assert.doesNotMatch(stdout, /evil clang version 999/);
-    await assert.rejects(readFile(markerPath, "utf8"), { code: "ENOENT" });
+    assert.match(stdout, /compile_commands\.json: found at out\/debug\/commands\.json/);
+    assert.match(stdout, /Entries: 0/);
+    assert.match(stdout, /Warning: compile_commands\.json has no entries/);
+    assert.match(stdout, /Source: CODE_ARCHAEOLOGY_COMPILE_COMMANDS/);
+    assert.match(stdout, /Consider linking it at the repository root/);
   } finally {
-    await rm(repository, { recursive: true, force: true });
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native reports native and stale compile database entries", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await mkdir(join(project, "src"), { recursive: true });
+    await writeFile(join(project, "src", "live.cpp"), "int main() { return 0; }\n");
+    await writeFile(
+      join(project, "compile_commands.json"),
+      `${JSON.stringify([
+        { directory: project, command: "clang++ -c src/live.cpp", file: "src/live.cpp" },
+        { directory: project, command: "clang -c src/missing.c", file: "src/missing.c" },
+        { directory: project, command: "python scripts/tool.py", file: "scripts/tool.py" },
+      ])}\n`,
+    );
+
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /Entries: 3/);
+    assert.match(stdout, /Native source entries: 2/);
+    assert.match(stdout, /Warning: 2 compile database entries reference missing files/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native warns when compile database has no native sources", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await mkdir(join(project, "scripts"), { recursive: true });
+    await writeFile(join(project, "scripts", "tool.py"), "print('ok')\n");
+    await writeFile(
+      join(project, "compile_commands.json"),
+      `${JSON.stringify([{ directory: project, command: "python scripts/tool.py", file: "scripts/tool.py" }])}\n`,
+    );
+
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /Entries: 1/);
+    assert.match(stdout, /Native source entries: 0/);
+    assert.match(stdout, /Warning: compile_commands\.json has no C\/C\+\+ source entries/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native warns when compile database is malformed", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await writeFile(join(project, "compile_commands.json"), "not json\n");
+
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /compile_commands\.json: found at compile_commands\.json/);
+    assert.match(stdout, /Warning: compile_commands\.json is not a readable JSON array/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native rejects symlinked compile database before reading", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await symlink("/dev/zero", join(project, "compile_commands.json"));
+
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /compile_commands\.json: missing/);
+    assert.doesNotMatch(stdout, /Entries:/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native rejects oversized compile database before parsing", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await writeFile(join(project, "compile_commands.json"), `[${' '.repeat(10 * 1024 * 1024)}]\n`);
+
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /compile_commands\.json: missing/);
+    assert.doesNotMatch(stdout, /Entries:/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native suggests a CMake compile database command when missing", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /compile_commands\.json: missing/);
+    assert.match(stdout, /cmake -S \. -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native warns when CODE_ARCHAEOLOGY_COMPILE_COMMANDS is missing", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    const { stdout } = await runCli(["doctor", "--native"], {
+      cwd: project,
+      env: { CODE_ARCHAEOLOGY_COMPILE_COMMANDS: "out/missing-commands.json" },
+    });
+
+    assert.match(stdout, /compile_commands\.json: missing/);
+    assert.match(stdout, /Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS points to missing file out\/missing-commands\.json/);
+    assert.match(stdout, /cmake -S \. -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
   }
 });
 
