@@ -96,7 +96,42 @@ test("doctor --native detects compile database under build directory", async () 
     const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
 
     assert.match(stdout, /compile_commands\.json: found at build\/compile_commands\.json/);
+    assert.match(stdout, /Entries: 0/);
     assert.match(stdout, /Consider linking it at the repository root/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native honors CODE_ARCHAEOLOGY_COMPILE_COMMANDS", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await mkdir(join(project, "out", "debug"), { recursive: true });
+    await writeFile(join(project, "out", "debug", "commands.json"), "[]\n");
+
+    const { stdout } = await runCli(["doctor", "--native"], {
+      cwd: project,
+      env: { CODE_ARCHAEOLOGY_COMPILE_COMMANDS: "out/debug/commands.json" },
+    });
+
+    assert.match(stdout, /compile_commands\.json: found at out\/debug\/commands\.json/);
+    assert.match(stdout, /Entries: 0/);
+    assert.match(stdout, /Source: CODE_ARCHAEOLOGY_COMPILE_COMMANDS/);
+    assert.match(stdout, /Consider linking it at the repository root/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native warns when compile database is malformed", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await writeFile(join(project, "compile_commands.json"), "not json\n");
+
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /compile_commands\.json: found at compile_commands\.json/);
+    assert.match(stdout, /Warning: compile_commands\.json is not a readable JSON array/);
   } finally {
     await rm(project, { recursive: true, force: true });
   }

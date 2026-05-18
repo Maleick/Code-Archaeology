@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 import { isWindows } from "./platform.js";
@@ -171,7 +171,23 @@ function toolVersion(name) {
     }
     return (result.stdout || result.stderr).split("\n")[0]?.trim() || "available";
 }
+function displayPath(path) {
+    const relativePath = relative(process.cwd(), path);
+    return relativePath && !relativePath.startsWith("..") ? relativePath : path;
+}
+function configuredCompileCommandsPath() {
+    const configured = process.env.CODE_ARCHAEOLOGY_COMPILE_COMMANDS?.trim();
+    if (!configured) {
+        return undefined;
+    }
+    const path = isAbsolute(configured) ? configured : join(process.cwd(), configured);
+    return existsSync(path) ? displayPath(path) : undefined;
+}
 function compileCommandsPath() {
+    const configured = configuredCompileCommandsPath();
+    if (configured) {
+        return configured;
+    }
     const candidates = [
         "compile_commands.json",
         join("build", "compile_commands.json"),
@@ -180,8 +196,19 @@ function compileCommandsPath() {
     ];
     return candidates.find((candidate) => existsSync(join(process.cwd(), candidate)));
 }
+function compileCommandsEntryCount(path) {
+    const absolutePath = isAbsolute(path) ? path : join(process.cwd(), path);
+    try {
+        const parsed = JSON.parse(readFileSync(absolutePath, "utf8"));
+        return Array.isArray(parsed) ? parsed.length : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
 function doctorNative() {
     let missing = 0;
+    const configuredCompileDb = configuredCompileCommandsPath();
     const compileDb = compileCommandsPath();
     console.log("Code Archaeology native audit tool check:");
     for (const tool of nativeTools) {
@@ -196,6 +223,16 @@ function doctorNative() {
     }
     if (compileDb) {
         console.log(`✓ compile_commands.json: found at ${compileDb}`);
+        const entryCount = compileCommandsEntryCount(compileDb);
+        if (entryCount === undefined) {
+            console.log("  Warning: compile_commands.json is not a readable JSON array; native audit tools may ignore it.");
+        }
+        else {
+            console.log(`  Entries: ${entryCount}`);
+        }
+        if (configuredCompileDb) {
+            console.log("  Source: CODE_ARCHAEOLOGY_COMPILE_COMMANDS");
+        }
         if (compileDb !== "compile_commands.json") {
             console.log("  Consider linking it at the repository root for clang-tidy/cppcheck wrappers.");
         }
