@@ -113,5 +113,9 @@ The expeditions MUST run in this order due to stratigraphic dependencies:
 | Python | `vulture` | `pydeps` | `mypy` | `pylint` |
 | Go | `deadcode` | `godepgraph` | `go vet` | `golangci-lint` |
 | Rust | `cargo-udeps` | `cargo-deps` | `rustc` | `clippy` |
+| C | `clang-tidy`, `cppcheck` | `include-what-you-use`, CMake graph | `clang -fsyntax-only` | `clang-tidy` |
+| C++ | `clang-tidy`, `cppcheck` | `include-what-you-use`, CMake graph | `clang++ -fsyntax-only` | `clang-tidy` |
+
+For C/C++ and Ethernal audits, generate or refresh `compile_commands.json` first, then inspect ownership, bounds, integer casts, lifetimes, and unchecked API results.
 
 If tools are missing, falls back to AST-based manual analysis.

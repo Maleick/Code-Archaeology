@@ -97,6 +97,94 @@ read_session_string() {
   fi
 }
 
+count_matching_files() {
+  local pattern="$1"
+  find "$REPO_ROOT" \
+    -path '*/.git' -prune -o \
+    -path '*/node_modules' -prune -o \
+    -path '*/target' -prune -o \
+    -path '*/dist' -prune -o \
+    -path '*/build' -prune -o \
+    -type f -name "$pattern" -print 2>/dev/null | wc -l | tr -d ' '
+}
+
+count_cpp_files() {
+  find "$REPO_ROOT" \
+    -path '*/.git' -prune -o \
+    -path '*/node_modules' -prune -o \
+    -path '*/target' -prune -o \
+    -path '*/dist' -prune -o \
+    -path '*/build' -prune -o \
+    -type f \( -name '*.cc' -o -name '*.cpp' -o -name '*.cxx' -o -name '*.C' \) -print 2>/dev/null | wc -l | tr -d ' '
+}
+
+count_hpp_files() {
+  find "$REPO_ROOT" \
+    -path '*/.git' -prune -o \
+    -path '*/node_modules' -prune -o \
+    -path '*/target' -prune -o \
+    -path '*/dist' -prune -o \
+    -path '*/build' -prune -o \
+    -type f \( -name '*.hh' -o -name '*.hpp' -o -name '*.hxx' \) -print 2>/dev/null | wc -l | tr -d ' '
+}
+
+collect_language_inventory() {
+  local ts js py rs go c cpp h hpp cmake makefiles
+  ts=$(count_matching_files '*.ts')
+  js=$(count_matching_files '*.js')
+  py=$(count_matching_files '*.py')
+  rs=$(count_matching_files '*.rs')
+  go=$(count_matching_files '*.go')
+  c=$(count_matching_files '*.c')
+  cpp=$(count_cpp_files)
+  h=$(count_matching_files '*.h')
+  hpp=$(count_hpp_files)
+  cmake=$(count_matching_files 'CMakeLists.txt')
+  makefiles=$(count_matching_files 'Makefile')
+
+  cat <<EOF
+| Language / artifact | Files |
+|---|---:|
+| TypeScript | $ts |
+| JavaScript | $js |
+| Python | $py |
+| Rust | $rs |
+| Go | $go |
+| C | $c |
+| C++ | $cpp |
+| C headers | $h |
+| C++ headers | $hpp |
+| CMakeLists.txt | $cmake |
+| Makefile | $makefiles |
+EOF
+}
+
+collect_native_audit_guidance() {
+  local c cpp h hpp cmake compile_commands
+  c=$(count_matching_files '*.c')
+  cpp=$(count_cpp_files)
+  h=$(count_matching_files '*.h')
+  hpp=$(count_hpp_files)
+  cmake=$(count_matching_files 'CMakeLists.txt')
+  compile_commands=$(count_matching_files 'compile_commands.json')
+
+  if [[ "$c" -eq 0 && "$cpp" -eq 0 && "$h" -eq 0 && "$hpp" -eq 0 ]]; then
+    echo "No C/C++ sources or headers detected in the target repository."
+    return
+  fi
+
+  cat <<EOF
+- C/C++ corpus detected: $c C, $cpp C++, $h C headers, $hpp C++ headers.
+- Build metadata detected: $cmake CMakeLists.txt, $compile_commands compile_commands.json.
+- Preferred audit order for Ethernal/native code:
+  1. Generate or refresh compile_commands.json before deep analysis.
+  2. Run clang-tidy/clang-analyzer with project compile flags.
+  3. Review ownership boundaries (raw pointers, smart pointers, malloc/free/new/delete pairs).
+  4. Check integer casts, buffer lengths, lifetime assumptions, and unchecked syscall/API results.
+  5. Gate any restore-mode edits with the native build and the narrowest available test binary.
+EOF
+}
+
 require_restore_approval() {
   if [[ "${!RESTORE_APPROVAL_ENV:-}" != "1" ]]; then
     block_session \
@@ -253,11 +341,24 @@ if [[ "$mode" == "survey" ]]; then
 
 ## Findings
 
-Hermes recorded this phase handoff. It does not perform autonomous static analysis in this hook.
+Hermes recorded this phase handoff and generated a lightweight target inventory without modifying source files.
+
+## Target Repository
+
+- Path: $REPO_ROOT
+- Git branch at runtime: $(git branch --show-current 2>/dev/null || echo unknown)
+
+## Language Inventory
+
+$(collect_language_inventory)
+
+## C/C++ / Ethernal Audit Notes
+
+$(collect_native_audit_guidance)
 
 ## Recommendations
 
-Run the matching Code Archaeology prompt with OpenCode, then keep this report with the reviewed findings.
+Run the matching Code Archaeology prompt with OpenCode for interactive review, or use this report as the starting point for Hermes-delivered C/C++ audit tasks.
 
 ## Safety Notes
 
