@@ -238,6 +238,9 @@ function doctorNative() {
         }
         else {
             console.log(`  Entries: ${entryCount}`);
+            if (entryCount === 0) {
+                console.log("  Warning: compile_commands.json has no entries; native audit coverage will be empty.");
+            }
         }
         if (configuredCompileDb) {
             console.log("  Source: CODE_ARCHAEOLOGY_COMPILE_COMMANDS");
