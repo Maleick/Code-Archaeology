@@ -125,6 +125,50 @@ test("doctor --native honors CODE_ARCHAEOLOGY_COMPILE_COMMANDS", async () => {
   }
 });
 
+test("doctor --native reports native and stale compile database entries", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await mkdir(join(project, "src"), { recursive: true });
+    await writeFile(join(project, "src", "live.cpp"), "int main() { return 0; }\n");
+    await writeFile(
+      join(project, "compile_commands.json"),
+      `${JSON.stringify([
+        { directory: project, command: "clang++ -c src/live.cpp", file: "src/live.cpp" },
+        { directory: project, command: "clang -c src/missing.c", file: "src/missing.c" },
+        { directory: project, command: "python scripts/tool.py", file: "scripts/tool.py" },
+      ])}\n`,
+    );
+
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /Entries: 3/);
+    assert.match(stdout, /Native source entries: 2/);
+    assert.match(stdout, /Warning: 2 compile database entries reference missing files/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native warns when compile database has no native sources", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await mkdir(join(project, "scripts"), { recursive: true });
+    await writeFile(join(project, "scripts", "tool.py"), "print('ok')\n");
+    await writeFile(
+      join(project, "compile_commands.json"),
+      `${JSON.stringify([{ directory: project, command: "python scripts/tool.py", file: "scripts/tool.py" }])}\n`,
+    );
+
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /Entries: 1/);
+    assert.match(stdout, /Native source entries: 0/);
+    assert.match(stdout, /Warning: compile_commands\.json has no C\/C\+\+ source entries/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
 test("doctor --native warns when compile database is malformed", async () => {
   const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
   try {
