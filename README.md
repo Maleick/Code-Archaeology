@@ -109,6 +109,7 @@ bunx opencode-code-archaeology@2.8.1 doctor
 npm install -g opencode-code-archaeology@2.8.1
 cd ~/projects/Code-Archaeology
 bash hooks/hermes/setup.sh
+opencode-code-archaeology doctor --native  # optional C/C++/Ethernal audit readiness
 
 hermes cronjob create \
   --name "code-archaeology-expedition" \

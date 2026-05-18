@@ -69,6 +69,24 @@ test("doctor reports core package files present", async () => {
   assert.match(stdout, /INSTALL\.md/);
 });
 
+test("doctor --native reports optional C/C++ audit readiness", async () => {
+  const { stdout } = await runCli(["doctor", "--native"]);
+
+  assert.match(stdout, /Code Archaeology native audit tool check/);
+  assert.match(stdout, /clang: .*C syntax checks/);
+  assert.match(stdout, /clang\+\+: .*C\+\+ syntax checks/);
+  assert.match(stdout, /clang-tidy: .*C\/C\+\+ static analysis/);
+  assert.match(stdout, /cppcheck: .*C\/C\+\+ defect scanning/);
+  assert.match(stdout, /cmake: .*compile_commands\.json generation/);
+  assert.match(stdout, /compile_commands\.json:/);
+});
+
+test("doctor native alias reports optional C/C++ audit readiness", async () => {
+  const { stdout } = await runCli(["doctor", "native"]);
+
+  assert.match(stdout, /Code Archaeology native audit tool check/);
+});
+
 test("install-codex copies Codex skill into CODEX_HOME", async () => {
   const codexHome = await mkdtemp(join(tmpdir(), "code-archaeology-codex-"));
   try {

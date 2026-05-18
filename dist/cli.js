@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
@@ -69,6 +70,7 @@ Usage:
   opencode-code-archaeology install
   opencode-code-archaeology install-codex
   opencode-code-archaeology doctor
+  opencode-code-archaeology doctor --native
   opencode-code-archaeology version
 
 Commands:
@@ -76,6 +78,8 @@ Commands:
   install-codex
             Install the Code Archaeology skill into $CODEX_HOME/skills
   doctor    Verify core package files are present
+  doctor --native
+            Verify optional C/C++ audit tools for Hermes/Ethernal audits
   version   Print the package version
   help      Show this help`);
 }
@@ -153,13 +157,56 @@ function doctor() {
         console.log(`- ${file}`);
     }
 }
+const nativeTools = [
+    { name: "clang", purpose: "C syntax checks" },
+    { name: "clang++", purpose: "C++ syntax checks" },
+    { name: "clang-tidy", purpose: "C/C++ static analysis" },
+    { name: "cppcheck", purpose: "C/C++ defect scanning" },
+    { name: "cmake", purpose: "compile_commands.json generation" },
+];
+function toolVersion(name) {
+    const result = spawnSync(name, ["--version"], { encoding: "utf8" });
+    if (result.error || result.status !== 0) {
+        return undefined;
+    }
+    return (result.stdout || result.stderr).split("\n")[0]?.trim() || "available";
+}
+function doctorNative() {
+    let missing = 0;
+    console.log("Code Archaeology native audit tool check:");
+    for (const tool of nativeTools) {
+        const version = toolVersion(tool.name);
+        if (version) {
+            console.log(`✓ ${tool.name}: ${version} (${tool.purpose})`);
+        }
+        else {
+            missing += 1;
+            console.log(`- ${tool.name}: missing (${tool.purpose})`);
+        }
+    }
+    if (existsSync(join(process.cwd(), "compile_commands.json"))) {
+        console.log("✓ compile_commands.json: present in current repository");
+    }
+    else {
+        console.log("- compile_commands.json: missing in current repository");
+        console.log("  Generate one before C/C++/Ethernal restore-mode audits when possible.");
+    }
+    if (missing > 0) {
+        console.log("Optional tools are missing; Code Archaeology can still fall back to manual AST review.");
+    }
+}
 const command = process.argv[2] || "help";
 try {
     if (command === "version") {
         console.log(await readPackageVersion());
     }
     else if (command === "doctor") {
-        doctor();
+        if (process.argv[3] === "--native" || process.argv[3] === "native") {
+            doctorNative();
+        }
+        else {
+            doctor();
+        }
     }
     else if (command === "install") {
         await install();
