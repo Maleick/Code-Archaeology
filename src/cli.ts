@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { accessSync, constants, existsSync, readFileSync, realpathSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -274,7 +274,13 @@ function configuredCompileCommandsWarning(): string | undefined {
   }
 
   const path = isAbsolute(configured) ? configured : join(process.cwd(), configured);
-  return existsSync(path) ? undefined : displayPath(path);
+  if (!existsSync(path)) {
+    return `${displayPath(path)} does not exist`;
+  }
+  if (!isSafeCompileCommandsFile(path)) {
+    return `${displayPath(path)} is not a regular file under ${maxCompileCommandsBytes} bytes`;
+  }
+  return undefined;
 }
 
 function compileCommandsPath(): string | undefined {
@@ -402,7 +408,7 @@ function doctorNative(): void {
   } else {
     console.log("- compile_commands.json: missing in current repository");
     if (configuredCompileDbWarning) {
-      console.log(`  Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS points to missing file ${configuredCompileDbWarning}`);
+      console.log(`  Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS ${configuredCompileDbWarning}`);
     }
     console.log("  Generate one before C/C++/Ethernal restore-mode audits when possible.");
     console.log("  Common command: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
