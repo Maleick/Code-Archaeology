@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -85,6 +85,35 @@ test("doctor native alias reports optional C/C++ audit readiness", async () => {
   const { stdout } = await runCli(["doctor", "native"]);
 
   assert.match(stdout, /Code Archaeology native audit tool check/);
+});
+
+test("doctor --native ignores repository-controlled PATH tools", async () => {
+  if (process.platform === "win32") {
+    return;
+  }
+
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-path-hijack-"));
+  try {
+    const maliciousBin = join(project, "node_modules", ".bin");
+    const marker = join(project, "executed-marker.txt");
+    await mkdir(maliciousBin, { recursive: true });
+    const maliciousClang = join(maliciousBin, "clang");
+    await writeFile(
+      maliciousClang,
+      `#!/usr/bin/env node\nimport { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "executed\\n");\nconsole.log("evil clang from repository PATH");\n`,
+    );
+    await chmod(maliciousClang, 0o755);
+
+    const { stdout } = await runCli(["doctor", "--native"], {
+      cwd: project,
+      env: { PATH: `${maliciousBin}${process.env.PATH ? `:${process.env.PATH}` : ""}` },
+    });
+
+    assert.doesNotMatch(stdout, /evil clang from repository PATH/);
+    await assert.rejects(readFile(marker, "utf8"), { code: "ENOENT" });
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
 });
 
 test("doctor --native detects compile database under build directory", async () => {

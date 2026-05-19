@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { existsSync, readFileSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 import { isWindows } from "./platform.js";
@@ -188,8 +188,64 @@ const nativeTools = [
   { name: "cmake", purpose: "compile_commands.json generation" },
 ] as const;
 
+function isInsideDirectory(candidate: string, directory: string): boolean {
+  const relativePath = relative(directory, candidate);
+  return relativePath === "" || (!relativePath.startsWith("..") && !isAbsolute(relativePath));
+}
+
+function executableCandidates(name: string): string[] {
+  if (!isWindows()) {
+    return [name];
+  }
+
+  const extensions = (process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD")
+    .split(";")
+    .filter(Boolean);
+  if (extensions.some((extension) => name.toLowerCase().endsWith(extension.toLowerCase()))) {
+    return [name];
+  }
+  return extensions.map((extension) => `${name}${extension}`);
+}
+
+function resolveTrustedExecutable(name: string): string | undefined {
+  const cwd = realpathSync(process.cwd());
+  for (const pathEntry of (process.env.PATH || "").split(delimiter)) {
+    if (!pathEntry) {
+      continue;
+    }
+
+    let directory: string;
+    try {
+      directory = realpathSync(resolve(pathEntry));
+    } catch {
+      continue;
+    }
+
+    if (!isAbsolute(pathEntry) || isInsideDirectory(directory, cwd)) {
+      continue;
+    }
+
+    for (const candidateName of executableCandidates(name)) {
+      const candidate = join(directory, candidateName);
+      try {
+        accessSync(candidate, constants.X_OK);
+        return candidate;
+      } catch {
+        // Keep searching PATH for a trusted executable.
+      }
+    }
+  }
+
+  return undefined;
+}
+
 function toolVersion(name: string): string | undefined {
-  const result = spawnSync(name, ["--version"], { encoding: "utf8" });
+  const executable = resolveTrustedExecutable(name);
+  if (!executable) {
+    return undefined;
+  }
+
+  const result = spawnSync(executable, ["--version"], { encoding: "utf8" });
   if (result.error || result.status !== 0) {
     return undefined;
   }
