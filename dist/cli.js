@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { accessSync, constants, existsSync, readFileSync, realpathSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -224,13 +224,23 @@ function displayPath(path) {
     const relativePath = relative(process.cwd(), path);
     return relativePath && !relativePath.startsWith("..") ? relativePath : path;
 }
+const maxCompileCommandsBytes = 10 * 1024 * 1024;
+function isSafeCompileCommandsFile(path) {
+    try {
+        const stat = lstatSync(path);
+        return stat.isFile() && stat.size <= maxCompileCommandsBytes;
+    }
+    catch {
+        return false;
+    }
+}
 function configuredCompileCommandsPath() {
     const configured = process.env.CODE_ARCHAEOLOGY_COMPILE_COMMANDS?.trim();
     if (!configured) {
         return undefined;
     }
     const path = isAbsolute(configured) ? configured : join(process.cwd(), configured);
-    return existsSync(path) ? displayPath(path) : undefined;
+    return isSafeCompileCommandsFile(path) ? displayPath(path) : undefined;
 }
 function configuredCompileCommandsWarning() {
     const configured = process.env.CODE_ARCHAEOLOGY_COMPILE_COMMANDS?.trim();
@@ -238,7 +248,13 @@ function configuredCompileCommandsWarning() {
         return undefined;
     }
     const path = isAbsolute(configured) ? configured : join(process.cwd(), configured);
-    return existsSync(path) ? undefined : displayPath(path);
+    if (!existsSync(path)) {
+        return `${displayPath(path)} does not exist`;
+    }
+    if (!isSafeCompileCommandsFile(path)) {
+        return `${displayPath(path)} is not a regular file under ${maxCompileCommandsBytes} bytes`;
+    }
+    return undefined;
 }
 function compileCommandsPath() {
     const configured = configuredCompileCommandsPath();
@@ -251,12 +267,15 @@ function compileCommandsPath() {
         join("cmake-build-debug", "compile_commands.json"),
         join("cmake-build-release", "compile_commands.json"),
     ];
-    return candidates.find((candidate) => existsSync(join(process.cwd(), candidate)));
+    return candidates.find((candidate) => isSafeCompileCommandsFile(join(process.cwd(), candidate)));
 }
 const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm)$/i;
 function compileCommandsDiagnostics(path) {
     const absolutePath = isAbsolute(path) ? path : join(process.cwd(), path);
     try {
+        if (!isSafeCompileCommandsFile(absolutePath)) {
+            return undefined;
+        }
         const parsed = JSON.parse(readFileSync(absolutePath, "utf8"));
         if (!Array.isArray(parsed)) {
             return undefined;
@@ -332,7 +351,7 @@ function doctorNative() {
     else {
         console.log("- compile_commands.json: missing in current repository");
         if (configuredCompileDbWarning) {
-            console.log(`  Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS points to missing file ${configuredCompileDbWarning}`);
+            console.log(`  Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS ${configuredCompileDbWarning}`);
         }
         console.log("  Use an existing compile database when available; do not generate or refresh build metadata automatically.");
         console.log("  Generators such as cmake, bear, intercept-build, meson, or vendor scripts require explicit operator approval and a sandbox.");

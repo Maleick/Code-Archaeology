@@ -217,7 +217,7 @@ test("doctor --native suggests a CMake compile database command when missing", a
     const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
 
     assert.match(stdout, /compile_commands\.json: missing/);
-    assert.match(stdout, /cmake -S \. -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON/);
+    assert.match(stdout, /Generators such as cmake, bear, intercept-build, meson, or vendor scripts require explicit operator approval/);
   } finally {
     await rm(project, { recursive: true, force: true });
   }
@@ -232,8 +232,26 @@ test("doctor --native warns when CODE_ARCHAEOLOGY_COMPILE_COMMANDS is missing", 
     });
 
     assert.match(stdout, /compile_commands\.json: missing/);
-    assert.match(stdout, /Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS points to missing file out\/missing-commands\.json/);
-    assert.match(stdout, /cmake -S \. -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON/);
+    assert.match(stdout, /Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS out\/missing-commands\.json does not exist/);
+    assert.match(stdout, /Generators such as cmake, bear, intercept-build, meson, or vendor scripts require explicit operator approval/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native warns when CODE_ARCHAEOLOGY_COMPILE_COMMANDS is unsafe", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await symlink("/dev/zero", join(project, "commands.json"));
+
+    const { stdout } = await runCli(["doctor", "--native"], {
+      cwd: project,
+      env: { CODE_ARCHAEOLOGY_COMPILE_COMMANDS: "commands.json" },
+    });
+
+    assert.match(stdout, /compile_commands\.json: missing/);
+    assert.match(stdout, /Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS commands\.json is not a regular file under 10485760 bytes/);
+    assert.doesNotMatch(stdout, /Entries:/);
   } finally {
     await rm(project, { recursive: true, force: true });
   }
