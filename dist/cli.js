@@ -270,8 +270,27 @@ function compileCommandsPath() {
     return candidates.find((candidate) => isSafeCompileCommandsFile(join(process.cwd(), candidate)));
 }
 const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm)$/i;
+const windowsNetworkOrDevicePath = /^(?:\\\\|\/\/|\\\\[.?]\\)/;
+function isPathInside(parent, child) {
+    const relativePath = relative(parent, child);
+    return relativePath === "" || (!relativePath.startsWith("..") && !isAbsolute(relativePath));
+}
+function safeCompileCommandFilePath(compileCommandsPath, file, directory) {
+    if (windowsNetworkOrDevicePath.test(file) || (typeof directory === "string" && windowsNetworkOrDevicePath.test(directory))) {
+        return undefined;
+    }
+    const repositoryRoot = resolve(process.cwd());
+    const compileCommandsDirectory = dirname(compileCommandsPath);
+    const baseDirectory = typeof directory === "string"
+        ? isAbsolute(directory)
+            ? directory
+            : join(compileCommandsDirectory, directory)
+        : compileCommandsDirectory;
+    const candidate = resolve(isAbsolute(file) ? file : join(baseDirectory, file));
+    return isPathInside(repositoryRoot, candidate) ? candidate : undefined;
+}
 function compileCommandsDiagnostics(path) {
-    const absolutePath = isAbsolute(path) ? path : join(process.cwd(), path);
+    const absolutePath = resolve(isAbsolute(path) ? path : join(process.cwd(), path));
     try {
         if (!isSafeCompileCommandsFile(absolutePath)) {
             return undefined;
@@ -294,9 +313,8 @@ function compileCommandsDiagnostics(path) {
                 nativeEntryCount += 1;
             }
             const directory = entry.directory;
-            const baseDirectory = typeof directory === "string" ? directory : dirname(absolutePath);
-            const absoluteFile = isAbsolute(file) ? file : join(baseDirectory, file);
-            if (!existsSync(absoluteFile)) {
+            const safeFile = safeCompileCommandFilePath(absolutePath, file, directory);
+            if (safeFile !== undefined && !existsSync(safeFile)) {
                 missingFileCount += 1;
             }
         }
@@ -353,8 +371,8 @@ function doctorNative() {
         if (configuredCompileDbWarning) {
             console.log(`  Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS ${configuredCompileDbWarning}`);
         }
-        console.log("  Use an existing compile database when available; do not generate or refresh build metadata automatically.");
-        console.log("  Generators such as cmake, bear, intercept-build, meson, or vendor scripts require explicit operator approval and a sandbox.");
+        console.log("  Generate one before C/C++/Ethernal restore-mode audits when possible.");
+        console.log("  Common command: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
     }
     if (missing > 0) {
         console.log("Optional tools are missing; Code Archaeology can still fall back to manual AST review.");
