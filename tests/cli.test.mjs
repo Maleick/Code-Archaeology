@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -159,10 +159,12 @@ test("doctor --native reports native and stale compile database entries", async 
   try {
     await mkdir(join(project, "src"), { recursive: true });
     await writeFile(join(project, "src", "live.cpp"), "int main() { return 0; }\n");
+    await writeFile(join(project, "src", "generated.hpp"), "#pragma once\n");
     await writeFile(
       join(project, "compile_commands.json"),
       `${JSON.stringify([
         { directory: project, command: "clang++ -c src/live.cpp", file: "src/live.cpp" },
+        { directory: project, command: "clang++ -include src/generated.hpp -c src/live.cpp", file: "src/generated.hpp" },
         { directory: project, command: "clang -c src/missing.c", file: "src/missing.c" },
         { directory: project, command: "python scripts/tool.py", file: "scripts/tool.py" },
       ])}\n`,
@@ -170,8 +172,8 @@ test("doctor --native reports native and stale compile database entries", async 
 
     const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
 
-    assert.match(stdout, /Entries: 3/);
-    assert.match(stdout, /Native source entries: 2/);
+    assert.match(stdout, /Entries: 4/);
+    assert.match(stdout, /Native source entries: 3/);
     assert.match(stdout, /Warning: 2 compile database entries reference missing files/);
   } finally {
     await rm(project, { recursive: true, force: true });

@@ -269,25 +269,45 @@ function compileCommandsPath() {
     ];
     return candidates.find((candidate) => isSafeCompileCommandsFile(join(process.cwd(), candidate)));
 }
-const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm)$/i;
+const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm|h|hh|hpp|hxx)$/i;
 const windowsNetworkOrDevicePath = /^(?:\\\\|\/\/|\\\\[.?]\\)/;
 function isPathInside(parent, child) {
     const relativePath = relative(parent, child);
     return relativePath === "" || (!relativePath.startsWith("..") && !isAbsolute(relativePath));
 }
+function isPathInsideRepository(repositoryRoot, child) {
+    if (isPathInside(repositoryRoot, child)) {
+        return true;
+    }
+    try {
+        return isPathInside(realpathSync(repositoryRoot), child);
+    }
+    catch {
+        return false;
+    }
+}
 function safeCompileCommandFilePath(compileCommandsPath, file, directory) {
     if (windowsNetworkOrDevicePath.test(file) || (typeof directory === "string" && windowsNetworkOrDevicePath.test(directory))) {
         return undefined;
     }
-    const repositoryRoot = resolve(process.cwd());
+    const repositoryRoot = process.cwd();
     const compileCommandsDirectory = dirname(compileCommandsPath);
     const baseDirectory = typeof directory === "string"
         ? isAbsolute(directory)
             ? directory
             : join(compileCommandsDirectory, directory)
         : compileCommandsDirectory;
-    const candidate = resolve(isAbsolute(file) ? file : join(baseDirectory, file));
-    return isPathInside(repositoryRoot, candidate) ? candidate : undefined;
+    let resolvedBaseDirectory = baseDirectory;
+    if (isAbsolute(baseDirectory)) {
+        try {
+            resolvedBaseDirectory = realpathSync(baseDirectory);
+        }
+        catch {
+            resolvedBaseDirectory = baseDirectory;
+        }
+    }
+    const candidate = resolve(isAbsolute(file) ? file : join(resolvedBaseDirectory, file));
+    return isPathInsideRepository(repositoryRoot, candidate) ? candidate : undefined;
 }
 function compileCommandsDiagnostics(path) {
     const absolutePath = resolve(isAbsolute(path) ? path : join(process.cwd(), path));
@@ -371,8 +391,8 @@ function doctorNative() {
         if (configuredCompileDbWarning) {
             console.log(`  Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS ${configuredCompileDbWarning}`);
         }
-        console.log("  Generate one before C/C++/Ethernal restore-mode audits when possible.");
-        console.log("  Common command: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
+        console.log("  Use an existing compile database when available; do not generate or refresh build metadata automatically.");
+        console.log("  Generators such as cmake, bear, intercept-build, meson, or vendor scripts require explicit operator approval and a sandbox.");
     }
     if (missing > 0) {
         console.log("Optional tools are missing; Code Archaeology can still fall back to manual AST review.");
