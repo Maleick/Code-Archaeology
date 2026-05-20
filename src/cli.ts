@@ -257,6 +257,17 @@ function displayPath(path: string): string {
   return relativePath && !relativePath.startsWith("..") ? relativePath : path;
 }
 
+const maxCompileCommandsBytes = 10 * 1024 * 1024;
+
+function isSafeCompileCommandsFile(path: string): boolean {
+  try {
+    const stat = lstatSync(path);
+    return stat.isFile() && stat.size <= maxCompileCommandsBytes;
+  } catch {
+    return false;
+  }
+}
+
 function configuredCompileCommandsPath(): string | undefined {
   const configured = process.env.CODE_ARCHAEOLOGY_COMPILE_COMMANDS?.trim();
   if (!configured) {
@@ -264,7 +275,7 @@ function configuredCompileCommandsPath(): string | undefined {
   }
 
   const path = isAbsolute(configured) ? configured : join(process.cwd(), configured);
-  return existsSync(path) ? displayPath(path) : undefined;
+  return isSafeCompileCommandsFile(path) ? displayPath(path) : undefined;
 }
 
 function configuredCompileCommandsWarning(): string | undefined {
@@ -296,7 +307,7 @@ function compileCommandsPath(): string | undefined {
     join("cmake-build-release", "compile_commands.json"),
   ];
 
-  return candidates.find((candidate) => existsSync(join(process.cwd(), candidate)));
+  return candidates.find((candidate) => isSafeCompileCommandsFile(join(process.cwd(), candidate)));
 }
 
 type CompileCommandsDiagnostics = {
@@ -305,7 +316,7 @@ type CompileCommandsDiagnostics = {
   missingFileCount: number;
 };
 
-const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm)$/i;
+const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm|h|hh|hpp|hxx)$/i;
 const windowsNetworkOrDevicePath = /^(?:\\\\|\/\/|\\\\[.?]\\)/;
 
 function isPathInside(parent: string, child: string): boolean {
@@ -313,12 +324,24 @@ function isPathInside(parent: string, child: string): boolean {
   return relativePath === "" || (!relativePath.startsWith("..") && !isAbsolute(relativePath));
 }
 
+function isPathInsideRepository(repositoryRoot: string, child: string): boolean {
+  if (isPathInside(repositoryRoot, child)) {
+    return true;
+  }
+
+  try {
+    return isPathInside(realpathSync(repositoryRoot), child);
+  } catch {
+    return false;
+  }
+}
+
 function safeCompileCommandFilePath(compileCommandsPath: string, file: string, directory: unknown): string | undefined {
   if (windowsNetworkOrDevicePath.test(file) || (typeof directory === "string" && windowsNetworkOrDevicePath.test(directory))) {
     return undefined;
   }
 
-  const repositoryRoot = resolve(process.cwd());
+  const repositoryRoot = process.cwd();
   const compileCommandsDirectory = dirname(compileCommandsPath);
   const baseDirectory =
     typeof directory === "string"
@@ -326,14 +349,26 @@ function safeCompileCommandFilePath(compileCommandsPath: string, file: string, d
         ? directory
         : join(compileCommandsDirectory, directory)
       : compileCommandsDirectory;
-  const candidate = resolve(isAbsolute(file) ? file : join(baseDirectory, file));
+  let resolvedBaseDirectory = baseDirectory;
+  if (isAbsolute(baseDirectory)) {
+    try {
+      resolvedBaseDirectory = realpathSync(baseDirectory);
+    } catch {
+      resolvedBaseDirectory = baseDirectory;
+    }
+  }
+  const candidate = resolve(isAbsolute(file) ? file : join(resolvedBaseDirectory, file));
 
-  return isPathInside(repositoryRoot, candidate) ? candidate : undefined;
+  return isPathInsideRepository(repositoryRoot, candidate) ? candidate : undefined;
 }
 
 function compileCommandsDiagnostics(path: string): CompileCommandsDiagnostics | undefined {
   const absolutePath = resolve(isAbsolute(path) ? path : join(process.cwd(), path));
   try {
+    if (!isSafeCompileCommandsFile(absolutePath)) {
+      return undefined;
+    }
+
     const parsed = JSON.parse(readFileSync(absolutePath, "utf8"));
     if (!Array.isArray(parsed)) {
       return undefined;
@@ -410,8 +445,8 @@ function doctorNative(): void {
     if (configuredCompileDbWarning) {
       console.log(`  Warning: CODE_ARCHAEOLOGY_COMPILE_COMMANDS ${configuredCompileDbWarning}`);
     }
-    console.log("  Generate one before C/C++/Ethernal restore-mode audits when possible.");
-    console.log("  Common command: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
+    console.log("  Use an existing compile database when available; do not generate or refresh build metadata automatically.");
+    console.log("  Generators such as cmake, bear, intercept-build, meson, or vendor scripts require explicit operator approval and a sandbox.");
   }
 
   if (missing > 0) {
