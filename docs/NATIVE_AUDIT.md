@@ -31,6 +31,8 @@ CODE_ARCHAEOLOGY_COMPILE_COMMANDS=out/debug/compile_commands.json \
 
 Missing tools do not block survey-mode work, but restore-mode C/C++ edits should note absent `clang`, `clang++`, `clang-tidy`, `cppcheck`, or `cmake` in the expedition report. Treat doctor warnings about an empty, non-native, malformed, or stale `compile_commands.json` as blockers for claims about full native coverage until the database is regenerated.
 
+When the doctor reports missing compile database entries, copy the printed examples into the expedition report or issue. Use them to identify the stale subtree, generated-header gap, or branch/build mismatch before proposing native cleanup PRs; do not file broad dead-code removals from a database whose sample paths point at absent generated sources.
+
 ## 3. Prioritize Risk Hotspots
 
 Review these before mechanical cleanup:
