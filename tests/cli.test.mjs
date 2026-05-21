@@ -175,6 +175,10 @@ test("doctor --native reports native and stale compile database entries", async 
     assert.match(stdout, /Entries: 4/);
     assert.match(stdout, /Native source entries: 3/);
     assert.match(stdout, /Warning: 2 compile database entries reference missing files/);
+    assert.match(stdout, /Missing file examples:/);
+    assert.match(stdout, /src\/missing\.c/);
+    assert.match(stdout, /scripts\/tool\.py/);
+    assert.match(stdout, /compile database is stale before filing native cleanup PRs/);
   } finally {
     await rm(project, { recursive: true, force: true });
   }

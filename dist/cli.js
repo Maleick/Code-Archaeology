@@ -321,6 +321,7 @@ function compileCommandsDiagnostics(path) {
         }
         let nativeEntryCount = 0;
         let missingFileCount = 0;
+        const missingFileExamples = [];
         for (const entry of parsed) {
             if (typeof entry !== "object" || entry === null) {
                 continue;
@@ -336,9 +337,12 @@ function compileCommandsDiagnostics(path) {
             const safeFile = safeCompileCommandFilePath(absolutePath, file, directory);
             if (safeFile !== undefined && !existsSync(safeFile)) {
                 missingFileCount += 1;
+                if (missingFileExamples.length < 5) {
+                    missingFileExamples.push(displayPath(safeFile));
+                }
             }
         }
-        return { entryCount: parsed.length, nativeEntryCount, missingFileCount };
+        return { entryCount: parsed.length, nativeEntryCount, missingFileCount, missingFileExamples };
     }
     catch {
         return undefined;
@@ -377,6 +381,14 @@ function doctorNative() {
             }
             if (diagnostics.missingFileCount > 0) {
                 console.log(`  Warning: ${diagnostics.missingFileCount} compile database entries reference missing files.`);
+                console.log("  Missing file examples:");
+                for (const example of diagnostics.missingFileExamples) {
+                    console.log(`  - ${example}`);
+                }
+                if (diagnostics.missingFileCount > diagnostics.missingFileExamples.length) {
+                    console.log(`  ... ${diagnostics.missingFileCount - diagnostics.missingFileExamples.length} more missing entries`);
+                }
+                console.log("  Use these examples to decide whether the compile database is stale before filing native cleanup PRs.");
             }
         }
         if (configuredCompileDb) {
