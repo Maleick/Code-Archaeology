@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -315,6 +315,8 @@ type CompileCommandsDiagnostics = {
   nativeEntryCount: number;
   missingFileCount: number;
   missingFileExamples: string[];
+  newerFileCount: number;
+  newerFileExamples: string[];
 };
 
 const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm|h|hh|hpp|hxx)$/i;
@@ -370,6 +372,7 @@ function compileCommandsDiagnostics(path: string): CompileCommandsDiagnostics | 
       return undefined;
     }
 
+    const compileCommandsMtimeMs = statSync(absolutePath).mtimeMs;
     const parsed = JSON.parse(readFileSync(absolutePath, "utf8"));
     if (!Array.isArray(parsed)) {
       return undefined;
@@ -378,6 +381,8 @@ function compileCommandsDiagnostics(path: string): CompileCommandsDiagnostics | 
     let nativeEntryCount = 0;
     let missingFileCount = 0;
     const missingFileExamples: string[] = [];
+    let newerFileCount = 0;
+    const newerFileExamples: string[] = [];
     for (const entry of parsed) {
       if (typeof entry !== "object" || entry === null) {
         continue;
@@ -391,15 +396,22 @@ function compileCommandsDiagnostics(path: string): CompileCommandsDiagnostics | 
       }
       const directory = (entry as { directory?: unknown }).directory;
       const safeFile = safeCompileCommandFilePath(absolutePath, file, directory);
-      if (safeFile !== undefined && !existsSync(safeFile)) {
-        missingFileCount += 1;
-        if (missingFileExamples.length < 5) {
-          missingFileExamples.push(displayPath(safeFile));
+      if (safeFile !== undefined) {
+        if (!existsSync(safeFile)) {
+          missingFileCount += 1;
+          if (missingFileExamples.length < 5) {
+            missingFileExamples.push(displayPath(safeFile));
+          }
+        } else if (nativeSourceExtensions.test(file) && statSync(safeFile).mtimeMs > compileCommandsMtimeMs) {
+          newerFileCount += 1;
+          if (newerFileExamples.length < 5) {
+            newerFileExamples.push(displayPath(safeFile));
+          }
         }
       }
     }
 
-    return { entryCount: parsed.length, nativeEntryCount, missingFileCount, missingFileExamples };
+    return { entryCount: parsed.length, nativeEntryCount, missingFileCount, missingFileExamples, newerFileCount, newerFileExamples };
   } catch {
     return undefined;
   }
@@ -445,6 +457,17 @@ function doctorNative(): void {
           console.log(`  ... ${diagnostics.missingFileCount - diagnostics.missingFileExamples.length} more missing entries`);
         }
         console.log("  Use these examples to decide whether the compile database is stale before filing native cleanup PRs.");
+      }
+      if (diagnostics.newerFileCount > 0) {
+        console.log(`  Warning: ${diagnostics.newerFileCount} native source entries are newer than compile_commands.json.`);
+        console.log("  Newer source examples:");
+        for (const example of diagnostics.newerFileExamples) {
+          console.log(`  - ${example}`);
+        }
+        if (diagnostics.newerFileCount > diagnostics.newerFileExamples.length) {
+          console.log(`  ... ${diagnostics.newerFileCount - diagnostics.newerFileExamples.length} more newer entries`);
+        }
+        console.log("  Refresh the compile database before trusting native dead-code or diagnostics coverage.");
       }
     }
     if (configuredCompileDb) {

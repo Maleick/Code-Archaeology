@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -169,6 +169,11 @@ test("doctor --native reports native and stale compile database entries", async 
         { directory: project, command: "python scripts/tool.py", file: "scripts/tool.py" },
       ])}\n`,
     );
+    const oldTime = new Date("2024-01-01T00:00:00.000Z");
+    const newTime = new Date("2024-01-02T00:00:00.000Z");
+    await utimes(join(project, "compile_commands.json"), oldTime, oldTime);
+    await utimes(join(project, "src", "live.cpp"), newTime, newTime);
+    await utimes(join(project, "src", "generated.hpp"), oldTime, oldTime);
 
     const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
 
@@ -179,6 +184,10 @@ test("doctor --native reports native and stale compile database entries", async 
     assert.match(stdout, /src\/missing\.c/);
     assert.match(stdout, /scripts\/tool\.py/);
     assert.match(stdout, /compile database is stale before filing native cleanup PRs/);
+    assert.match(stdout, /Warning: 1 native source entries are newer than compile_commands\.json/);
+    assert.match(stdout, /Newer source examples:/);
+    assert.match(stdout, /src\/live\.cpp/);
+    assert.match(stdout, /Refresh the compile database before trusting native dead-code or diagnostics coverage/);
   } finally {
     await rm(project, { recursive: true, force: true });
   }
