@@ -188,6 +188,31 @@ test("doctor --native reports native and stale compile database entries", async 
     assert.match(stdout, /Newer source examples:/);
     assert.match(stdout, /src\/live\.cpp/);
     assert.match(stdout, /Refresh the compile database before trusting native dead-code or diagnostics coverage/);
+    assert.match(stdout, /Native audit recommendation: refresh or validate compile database before trusting dead-code findings or filing cleanup PRs/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("doctor --native labels usable compile database coverage", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await mkdir(join(project, "src"), { recursive: true });
+    await writeFile(join(project, "src", "live.cpp"), "int main() { return 0; }\n");
+    const sourceTime = new Date("2024-01-01T00:00:00.000Z");
+    const dbTime = new Date("2024-01-02T00:00:00.000Z");
+    await utimes(join(project, "src", "live.cpp"), sourceTime, sourceTime);
+    await writeFile(
+      join(project, "compile_commands.json"),
+      `${JSON.stringify([{ directory: project, command: "clang++ -c src/live.cpp", file: "src/live.cpp" }])}\n`,
+    );
+    await utimes(join(project, "compile_commands.json"), dbTime, dbTime);
+
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /Entries: 1/);
+    assert.match(stdout, /Native source entries: 1/);
+    assert.match(stdout, /Native audit recommendation: compile database looks usable for C\/C\+\+ debt discovery/);
   } finally {
     await rm(project, { recursive: true, force: true });
   }
