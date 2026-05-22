@@ -319,6 +319,19 @@ type CompileCommandsDiagnostics = {
   newerFileExamples: string[];
 };
 
+function compileCommandsTrustRecommendation(diagnostics: CompileCommandsDiagnostics): string | undefined {
+  if (diagnostics.entryCount === 0) {
+    return "Native audit recommendation: record compile database limitation; do not file native cleanup PRs from empty coverage.";
+  }
+  if (diagnostics.nativeEntryCount === 0) {
+    return "Native audit recommendation: record missing native coverage; use AST/manual review before proposing C/C++ cleanup.";
+  }
+  if (diagnostics.missingFileCount > 0 || diagnostics.newerFileCount > 0) {
+    return "Native audit recommendation: refresh or validate compile database before trusting dead-code findings or filing cleanup PRs.";
+  }
+  return "Native audit recommendation: compile database looks usable for C/C++ debt discovery.";
+}
+
 const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm|h|hh|hpp|hxx)$/i;
 const windowsNetworkOrDevicePath = /^(?:\\\\|\/\/|\\\\[.?]\\)/;
 
@@ -468,6 +481,10 @@ function doctorNative(): void {
           console.log(`  ... ${diagnostics.newerFileCount - diagnostics.newerFileExamples.length} more newer entries`);
         }
         console.log("  Refresh the compile database before trusting native dead-code or diagnostics coverage.");
+      }
+      const trustRecommendation = compileCommandsTrustRecommendation(diagnostics);
+      if (trustRecommendation) {
+        console.log(`  ${trustRecommendation}`);
       }
     }
     if (configuredCompileDb) {
