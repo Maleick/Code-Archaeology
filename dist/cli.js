@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -276,13 +276,25 @@ function compileCommandsTrustRecommendation(diagnostics) {
     if (diagnostics.nativeEntryCount === 0) {
         return "Native audit recommendation: record missing native coverage; use AST/manual review before proposing C/C++ cleanup.";
     }
-    if (diagnostics.missingFileCount > 0 || diagnostics.newerFileCount > 0) {
+    if (diagnostics.missingFileCount > 0 || diagnostics.newerFileCount > 0 || diagnostics.uncoveredSourceCount > 0) {
         return "Native audit recommendation: refresh or validate compile database before trusting dead-code findings or filing cleanup PRs.";
     }
     return "Native audit recommendation: compile database looks usable for C/C++ debt discovery.";
 }
 const nativeSourceExtensions = /\.(?:c|cc|cpp|cxx|m|mm|h|hh|hpp|hxx)$/i;
 const windowsNetworkOrDevicePath = /^(?:\\\\|\/\/|\\\\[.?]\\)/;
+const nativeSourceScanExcludeDirectories = new Set([
+    ".git",
+    ".hg",
+    ".svn",
+    "node_modules",
+    "build",
+    "cmake-build-debug",
+    "cmake-build-release",
+    "dist",
+    "target",
+    "vendor",
+]);
 function isPathInside(parent, child) {
     const relativePath = relative(parent, child);
     return relativePath === "" || (!relativePath.startsWith("..") && !isAbsolute(relativePath));
@@ -321,6 +333,35 @@ function safeCompileCommandFilePath(compileCommandsPath, file, directory) {
     const candidate = resolve(isAbsolute(file) ? file : join(resolvedBaseDirectory, file));
     return isPathInsideRepository(repositoryRoot, candidate) ? candidate : undefined;
 }
+function repositoryNativeSources(repositoryRoot) {
+    const sources = [];
+    const stack = [repositoryRoot];
+    while (stack.length > 0) {
+        const directory = stack.pop();
+        if (!directory) {
+            continue;
+        }
+        let entries;
+        try {
+            entries = readdirSync(directory, { withFileTypes: true });
+        }
+        catch {
+            continue;
+        }
+        for (const entry of entries) {
+            const path = join(directory, entry.name);
+            if (entry.isDirectory()) {
+                if (!nativeSourceScanExcludeDirectories.has(entry.name)) {
+                    stack.push(path);
+                }
+            }
+            else if (entry.isFile() && nativeSourceExtensions.test(entry.name)) {
+                sources.push(path);
+            }
+        }
+    }
+    return sources;
+}
 function compileCommandsDiagnostics(path) {
     const absolutePath = resolve(isAbsolute(path) ? path : join(process.cwd(), path));
     try {
@@ -337,6 +378,7 @@ function compileCommandsDiagnostics(path) {
         const missingFileExamples = [];
         let newerFileCount = 0;
         const newerFileExamples = [];
+        const coveredNativeSources = new Set();
         for (const entry of parsed) {
             if (typeof entry !== "object" || entry === null) {
                 continue;
@@ -351,6 +393,9 @@ function compileCommandsDiagnostics(path) {
             const directory = entry.directory;
             const safeFile = safeCompileCommandFilePath(absolutePath, file, directory);
             if (safeFile !== undefined) {
+                if (nativeSourceExtensions.test(file)) {
+                    coveredNativeSources.add(resolve(safeFile));
+                }
                 if (!existsSync(safeFile)) {
                     missingFileCount += 1;
                     if (missingFileExamples.length < 5) {
@@ -365,7 +410,18 @@ function compileCommandsDiagnostics(path) {
                 }
             }
         }
-        return { entryCount: parsed.length, nativeEntryCount, missingFileCount, missingFileExamples, newerFileCount, newerFileExamples };
+        const uncoveredSources = repositoryNativeSources(process.cwd()).filter((source) => !coveredNativeSources.has(resolve(source)));
+        const uncoveredSourceExamples = uncoveredSources.slice(0, 5).map((source) => displayPath(source));
+        return {
+            entryCount: parsed.length,
+            nativeEntryCount,
+            missingFileCount,
+            missingFileExamples,
+            newerFileCount,
+            newerFileExamples,
+            uncoveredSourceCount: uncoveredSources.length,
+            uncoveredSourceExamples,
+        };
     }
     catch {
         return undefined;
@@ -423,6 +479,17 @@ function doctorNative() {
                     console.log(`  ... ${diagnostics.newerFileCount - diagnostics.newerFileExamples.length} more newer entries`);
                 }
                 console.log("  Refresh the compile database before trusting native dead-code or diagnostics coverage.");
+            }
+            if (diagnostics.uncoveredSourceCount > 0) {
+                console.log(`  Warning: ${diagnostics.uncoveredSourceCount} repository native source files are not covered by compile_commands.json.`);
+                console.log("  Uncovered source examples:");
+                for (const example of diagnostics.uncoveredSourceExamples) {
+                    console.log(`  - ${example}`);
+                }
+                if (diagnostics.uncoveredSourceCount > diagnostics.uncoveredSourceExamples.length) {
+                    console.log(`  ... ${diagnostics.uncoveredSourceCount - diagnostics.uncoveredSourceExamples.length} more uncovered native sources`);
+                }
+                console.log("  Treat dead-code findings as partial until the missing native files are in the compile database.");
             }
             const trustRecommendation = compileCommandsTrustRecommendation(diagnostics);
             if (trustRecommendation) {

@@ -194,6 +194,32 @@ test("doctor --native reports native and stale compile database entries", async 
   }
 });
 
+test("doctor --native reports native files missing from compile database", async () => {
+  const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
+  try {
+    await mkdir(join(project, "src"), { recursive: true });
+    await mkdir(join(project, "build"), { recursive: true });
+    await writeFile(join(project, "src", "covered.cpp"), "int covered() { return 1; }\n");
+    await writeFile(join(project, "src", "uncovered.cpp"), "int uncovered() { return 2; }\n");
+    await writeFile(join(project, "build", "generated.cpp"), "int generated() { return 3; }\n");
+    await writeFile(
+      join(project, "compile_commands.json"),
+      `${JSON.stringify([{ directory: project, command: "clang++ -c src/covered.cpp", file: "src/covered.cpp" }])}\n`,
+    );
+
+    const { stdout } = await runCli(["doctor", "--native"], { cwd: project });
+
+    assert.match(stdout, /Warning: 1 repository native source files are not covered by compile_commands\.json/);
+    assert.match(stdout, /Uncovered source examples:/);
+    assert.match(stdout, /src\/uncovered\.cpp/);
+    assert.doesNotMatch(stdout, /build\/generated\.cpp/);
+    assert.match(stdout, /Treat dead-code findings as partial until the missing native files are in the compile database/);
+    assert.match(stdout, /Native audit recommendation: refresh or validate compile database before trusting dead-code findings or filing cleanup PRs/);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
 test("doctor --native labels usable compile database coverage", async () => {
   const project = await mkdtemp(join(tmpdir(), "code-archaeology-native-"));
   try {

@@ -203,7 +203,7 @@ opencode-code-archaeology doctor --native
 ```
 
 Use the doctor output as a trust gate:
-- If it reports empty coverage, missing entries, newer source files, or an unreadable `compile_commands.json`, record the limitation in the report and avoid source-removal PRs based solely on that database.
+- If it reports empty coverage, missing entries, uncovered native source files, newer source files, or an unreadable `compile_commands.json`, record the limitation in the report and avoid source-removal PRs based solely on that database.
 - Do not generate or refresh compile databases automatically during survey/excavate cron runs. Build metadata generation (`cmake`, `bear`, `intercept-build`, Meson, vendor scripts) requires explicit operator approval and a sandbox.
 - If no compile database is available, continue with AST/manual analysis and mark native findings as lower confidence.
 

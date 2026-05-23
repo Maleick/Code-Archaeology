@@ -33,6 +33,8 @@ Missing tools do not block survey-mode work, but restore-mode C/C++ edits should
 
 When the doctor reports missing compile database entries, copy the printed examples into the expedition report or issue. Use them to identify the stale subtree, generated-header gap, or branch/build mismatch before proposing native cleanup PRs; do not file broad dead-code removals from a database whose sample paths point at absent generated sources.
 
+When the doctor reports repository native source files that are not covered by `compile_commands.json`, treat the database as partial coverage. Copy the uncovered source examples into the report and avoid broad dead-code conclusions for those files until the project-approved build metadata includes them.
+
 When the doctor reports native sources newer than `compile_commands.json`, assume the database predates recent source edits. Re-run the project-approved build metadata generation only with operator approval; otherwise limit the run to conservative survey findings and record the newer source examples in the report.
 
 ## 3. Prioritize Risk Hotspots
