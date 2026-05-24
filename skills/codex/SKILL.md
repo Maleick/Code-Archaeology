@@ -97,6 +97,25 @@ If any field is missing, keep the finding in the report as `needs-more-evidence`
 instead of filing an issue or proposing a source-edit PR. Prefer one complete,
 high-confidence fix over several vague findings.
 
+### Native/C++ Evidence Checklist
+
+When auditing C, C++, Objective-C, game-runtime, hook, ABI, or generated-header
+code, add this block to the report before recommending restore-mode edits:
+
+```markdown
+## Native Evidence
+- Compile database: present/missing/partial/stale; path:
+- Coverage gaps: uncovered source examples or missing generated headers:
+- Source freshness: newest source newer than compile database? yes/no/examples:
+- ABI/runtime guardrails: exported symbols, hooks, packed structs, offsets, or calling conventions to preserve:
+- Safe verification ladder: narrow syntax/lint command first, then project build/test:
+```
+
+Do not make broad dead-code claims from missing, partial, or stale compile
+databases. Convert those findings into `needs-more-evidence` or an issue unless
+the proposed change is backed by a direct trace that does not depend on full
+compile database coverage.
+
 Use this issue checklist for findings that require later work:
 
 ```markdown

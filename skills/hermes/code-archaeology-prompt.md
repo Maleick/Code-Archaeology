@@ -172,6 +172,27 @@ If any required field is missing, keep the item in the local phase report as
 `needs-more-evidence` instead of creating a PR/issue. Prefer one complete,
 high-confidence item over several vague low-context items.
 
+### Native/C++ Evidence Checklist
+
+Recent self-improvement runs found that native-code findings become much more
+actionable when the report separates source evidence from build-metadata trust.
+For C, C++, Objective-C, game-runtime, hook, ABI, or generated-header work,
+include this extra block before proposing restore-mode edits:
+
+```markdown
+## Native Evidence
+- Compile database: present/missing/partial/stale; path:
+- Coverage gaps: uncovered source examples or missing generated headers:
+- Source freshness: newest source newer than compile database? yes/no/examples:
+- ABI/runtime guardrails: exported symbols, hooks, packed structs, offsets, or calling conventions to preserve:
+- Safe verification ladder: narrow syntax/lint command first, then project build/test:
+```
+
+Treat missing, partial, stale, or source-older-than-build-metadata compile
+databases as blockers for broad dead-code claims. In those cases, file an issue
+or keep the item in `needs-more-evidence` unless the proposed change is backed by
+a direct local trace that does not depend on full compile database coverage.
+
 ### PR/Issue Readiness Rubric
 
 Create a PR only when all are true:
