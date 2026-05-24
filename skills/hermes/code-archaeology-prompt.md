@@ -152,6 +152,56 @@ fi
 2. Update session: `status = "blocked"`, `blocked_reason = "..."`
 3. Report blocker and STOP
 
+## Actionability Gate (before reporting or opening PRs/issues)
+
+Recent archaeology runs produced useful diagnostics but often required follow-up
+passes to make findings actionable. Before filing an issue, opening a cleanup PR,
+or marking a phase complete, every finding must include enough context for the
+next autonomous run to act without rediscovery:
+
+| Required field | Purpose |
+|----------------|---------|
+| `file:line` | Direct navigation to the debt site |
+| Evidence | Tool output, reference search, or manual trace proving the finding |
+| Confidence | HIGH / MEDIUM / LOW with the reason for that level |
+| Guardrail | What must not be changed (public API, generated file, I/O boundary, etc.) |
+| Verification | The narrowest command that would prove the fix is safe |
+| Proposed action | Remove, refactor, document, regenerate, or human-review |
+
+If any required field is missing, keep the item in the local phase report as
+`needs-more-evidence` instead of creating a PR/issue. Prefer one complete,
+high-confidence item over several vague low-context items.
+
+### PR/Issue Readiness Rubric
+
+Create a PR only when all are true:
+- The change is HIGH confidence, or MEDIUM confidence with explicit guardrails.
+- The patch is small enough to review independently from unrelated findings.
+- The phase report already documents why the change is safe.
+- Local verification passed, or the report names the platform/tooling blocker.
+
+Create an issue instead of a PR when:
+- Verification requires a missing platform, unavailable build metadata, or a
+  human product decision.
+- The evidence points to a debt cluster rather than a single safe patch.
+- Native C/C++ compile database trust is partial or stale.
+
+Use this issue checklist so future runs can continue immediately:
+
+```markdown
+## Finding
+- Path/line:
+- Evidence:
+- Confidence:
+- Guardrails:
+
+## Proposed fix
+- [ ]
+
+## Verification
+- [ ] command or platform required
+```
+
 ## Mode Behavior
 
 | Mode | Action | File Changes? |

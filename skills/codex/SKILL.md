@@ -81,4 +81,36 @@ Each report should include:
 - Recommended action and verification needed.
 - Whether source files were changed.
 
+## Actionability Gate
+
+Before recommending a PR or issue, make sure each finding has enough context for
+a future run to act without rediscovery:
+
+- `file:line` location.
+- Evidence from tool output, reference search, or manual trace.
+- Confidence plus the reason for that confidence.
+- Guardrails, such as public APIs, generated files, or I/O boundaries not to touch.
+- The narrowest verification command or platform requirement.
+- A concrete proposed action: remove, refactor, document, regenerate, or human-review.
+
+If any field is missing, keep the finding in the report as `needs-more-evidence`
+instead of filing an issue or proposing a source-edit PR. Prefer one complete,
+high-confidence fix over several vague findings.
+
+Use this issue checklist for findings that require later work:
+
+```markdown
+## Finding
+- Path/line:
+- Evidence:
+- Confidence:
+- Guardrails:
+
+## Proposed fix
+- [ ]
+
+## Verification
+- [ ] command or platform required
+```
+
 `FINAL_CATALOG.md` should summarize the full excavation, remaining risks, and suggested next restoration goals.
