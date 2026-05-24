@@ -80,3 +80,19 @@ Add this block to the expedition report or PR body for native work:
 ```
 
 This keeps Hermes-delivered reports actionable without overstating what the cron environment could prove.
+
+## 6. Restore-Readiness Decision Rule
+
+Before opening a native cleanup PR, classify each finding with this decision
+rule:
+
+| Build evidence | Finding evidence | Recommended action |
+| --- | --- | --- |
+| Complete, fresh compile database | Direct trace or tool output identifies one safe change | Open a small PR after narrow verification |
+| Missing, partial, stale, or older-than-source compile database | Direct trace proves a local, non-ABI change independent of global coverage | PR is allowed only with explicit guardrails and pending build verification |
+| Missing, partial, stale, or older-than-source compile database | Broad claim such as "unused file", "dead exported function", or "safe to remove fallback" | File an issue or mark `needs-more-evidence`; do not edit source |
+| Runtime hooks, packed structs, offsets, or exported ABI involved | Evidence is not tied to runtime symbols, dumps, or documented anchors | File an issue for human/runtime verification |
+
+This rule is intentionally conservative: future archaeology runs should produce
+one narrow, evidence-backed PR rather than many speculative native edits that a
+later run must rediscover or unwind.
