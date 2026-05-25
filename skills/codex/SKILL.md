@@ -81,6 +81,23 @@ Each report should include:
 - Recommended action and verification needed.
 - Whether source files were changed.
 
+## Continuation Ledger
+
+Before starting a new expedition, inspect existing `.archaeology/` reports and,
+when GitHub access is available, recent Code Archaeology PRs/issues for the same
+repository. Create or update `.archaeology/continuation-ledger.md` with prior
+findings that still matter:
+
+| Finding | Current status | Evidence checked this run | Next action |
+| --- | --- | --- | --- |
+| `file:line` or issue/PR link | open / fixed / superseded / needs-more-evidence | command, diff, or search | PR / issue / skip / revisit later |
+
+Use this ledger as a deduplication gate. Mark findings fixed when the current
+base branch already contains the remedy, carry blocked items forward as
+`needs-more-evidence` with the exact missing artifact or platform, and link or
+improve existing PRs/issues instead of creating duplicates. If prior context is
+unavailable, record that limitation and proceed with local evidence only.
+
 ## Actionability Gate
 
 Before recommending a PR or issue, make sure each finding has enough context for
