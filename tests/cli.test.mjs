@@ -79,6 +79,9 @@ test("doctor --native reports optional C/C++ audit readiness", async () => {
   assert.match(stdout, /cppcheck: .*C\/C\+\+ defect scanning/);
   assert.match(stdout, /cmake: .*compile_commands\.json generation/);
   assert.match(stdout, /compile_commands\.json:/);
+  assert.match(stdout, /Native evidence block for reports:/);
+  assert.match(stdout, /Compile database: present\/missing\/partial\/stale; path:/);
+  assert.match(stdout, /Safe verification ladder: narrow syntax\/lint command first, then project build\/test:/);
 });
 
 test("doctor native alias reports optional C/C++ audit readiness", async () => {

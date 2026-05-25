@@ -511,6 +511,12 @@ function doctorNative() {
         console.log("  Use an existing compile database when available; do not generate or refresh build metadata automatically.");
         console.log("  Generators such as cmake, bear, intercept-build, meson, or vendor scripts require explicit operator approval and a sandbox.");
     }
+    console.log("Native evidence block for reports:");
+    console.log("  Compile database: present/missing/partial/stale; path:");
+    console.log("  Coverage gaps: uncovered source examples or missing generated headers:");
+    console.log("  Source freshness: newest source newer than compile database? yes/no/examples:");
+    console.log("  ABI/runtime guardrails: exported symbols, hooks, packed structs, offsets, or calling conventions to preserve:");
+    console.log("  Safe verification ladder: narrow syntax/lint command first, then project build/test:");
     if (missing > 0) {
         console.log("Optional tools are missing; Code Archaeology can still fall back to manual AST review.");
     }
