@@ -159,6 +159,32 @@ passes to make findings actionable. Before filing an issue, opening a cleanup PR
 or marking a phase complete, every finding must include enough context for the
 next autonomous run to act without rediscovery:
 
+### Continuation Ledger (run before new analysis)
+
+Before starting a phase, review the local `.archaeology/` reports plus recent
+Code Archaeology PRs/issues when GitHub access is available. Create or update
+`.archaeology/continuation-ledger.md` with a short table of prior findings that
+are still relevant:
+
+| Finding | Current status | Evidence checked this run | Next action |
+|---------|----------------|---------------------------|-------------|
+| `file:line` or issue/PR link | open / fixed / superseded / needs-more-evidence | command, diff, or search | PR / issue / skip / revisit later |
+
+Use the ledger to prevent rediscovery churn:
+- If a prior finding is already fixed on the current base branch, mark it
+  `fixed` and do not reopen it.
+- If a prior finding is blocked by stale build metadata, missing platform, or
+  insufficient evidence, carry it forward as `needs-more-evidence` with the
+  exact missing artifact instead of writing another broad report.
+- If a new finding overlaps an open PR or issue, link that item and improve its
+  evidence rather than creating a duplicate.
+- If the prior context cannot be checked because GitHub or local reports are
+  unavailable, state that limitation in the ledger and continue with local
+  evidence only.
+
+The ledger is runtime state and normally remains under `.archaeology/`; summarize
+only the actionable deltas in the delivered cron report.
+
 | Required field | Purpose |
 |----------------|---------|
 | `file:line` | Direct navigation to the debt site |

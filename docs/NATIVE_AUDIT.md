@@ -96,3 +96,23 @@ rule:
 This rule is intentionally conservative: future archaeology runs should produce
 one narrow, evidence-backed PR rather than many speculative native edits that a
 later run must rediscover or unwind.
+
+## 7. Native Continuation Notes
+
+Native findings often span several cron runs because build metadata, target
+platforms, generated headers, or runtime harnesses are unavailable locally. At
+the start of a follow-up run, copy unresolved native items into
+`.archaeology/continuation-ledger.md` before searching for new debt. Include:
+
+- the prior report, issue, or PR link;
+- whether the current `compile_commands.json` is present, partial, stale, or
+  older than source files;
+- sample uncovered or newer source paths from `doctor --native`;
+- the exact platform/runtime verification still missing; and
+- whether the item is safe for a narrow PR, should stay as an issue, or is
+  superseded by current `main`.
+
+Do not re-file a native issue or reopen a cleanup PR until the ledger shows what
+changed since the last run. This keeps autonomous archaeology focused on new
+evidence instead of repeatedly rediscovering the same stale compile-database or
+runtime-verification blocker.
