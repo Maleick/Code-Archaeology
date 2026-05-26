@@ -68,6 +68,65 @@ With `strict_mode: true`, restore also applies MEDIUM confidence findings.
 - ALWAYS revert changes if a phase introduces test failures
 - NEVER consolidate types before dead code and legacy removal
 - NEVER remove try/catch from I/O or external input boundaries
+- NEVER open an issue or cleanup PR from a vague finding; first pass the Actionability Gate below
+
+## Continuation Ledger
+
+Before starting a new expedition, inspect existing `.archaeology/` reports and,
+when GitHub access is available, recent PRs/issues for the same repository.
+Create or update `.archaeology/continuation-ledger.md` with findings that still
+matter:
+
+| Finding | Current status | Evidence checked this run | Next action |
+| --- | --- | --- | --- |
+| `file:line` or issue/PR link | open / fixed / superseded / needs-more-evidence | command, diff, or search | PR / issue / skip / revisit later |
+
+Use this ledger as the deduplication gate. Mark findings fixed when the current
+base branch already contains the remedy, carry blocked items forward as
+`needs-more-evidence` with the exact missing artifact or platform, and improve
+existing PRs/issues instead of creating duplicates. If prior context is
+unavailable, record that limitation and proceed with local evidence only.
+
+Before recommending a PR or issue, run a duplicate preflight using the strongest
+available signals: recent reports, the continuation ledger, current `git log`,
+and when authenticated, `gh pr list --search <file-or-symbol>` plus
+`gh issue list --search <file-or-symbol>`. Record the matched item or `none` in
+the finding evidence so the next run does not rediscover the same debt.
+
+## Actionability Gate
+
+Before recommending a PR or issue, ensure each finding has enough context for a
+future run to act without rediscovery:
+
+- `file:line` location.
+- Evidence from tool output, reference search, or manual trace.
+- Confidence plus the reason for that confidence.
+- Guardrails, such as public APIs, generated files, ABI/runtime hooks, or I/O boundaries not to touch.
+- The narrowest verification command or platform/runtime requirement.
+- A concrete proposed action: remove, refactor, document, regenerate, or human-review.
+
+If any field is missing, keep the finding in the report as
+`needs-more-evidence` instead of filing an issue or proposing a source-edit PR.
+Prefer one complete, high-confidence fix over several vague findings.
+
+### Native/C++ Evidence Checklist
+
+When auditing C, C++, Objective-C, game-runtime, hook, ABI, or generated-header
+code, add this block to the report before recommending restore-mode edits:
+
+```markdown
+## Native Evidence
+- Compile database: present/missing/partial/stale; path:
+- Coverage gaps: uncovered source examples or missing generated headers:
+- Source freshness: newest source newer than compile database? yes/no/examples:
+- ABI/runtime guardrails: exported symbols, hooks, packed structs, offsets, or calling conventions to preserve:
+- Safe verification ladder: narrow syntax/lint command first, then project build/test:
+```
+
+Do not make broad dead-code claims from missing, partial, or stale compile
+databases. Convert those findings into `needs-more-evidence` or an issue unless
+the proposed change is backed by a direct trace that does not depend on full
+compile database coverage.
 
 ## Progress Tracking
 
