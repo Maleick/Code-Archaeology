@@ -178,6 +178,11 @@ Use the ledger to prevent rediscovery churn:
   exact missing artifact instead of writing another broad report.
 - If a new finding overlaps an open PR or issue, link that item and improve its
   evidence rather than creating a duplicate.
+- Before opening a PR or issue, perform a duplicate preflight with the strongest
+  available signals: search recent reports, the continuation ledger, current
+  `git log`, and when authenticated, `gh pr list --search <file-or-symbol>` plus
+  `gh issue list --search <file-or-symbol>`. Record the matched item or `none`
+  in the finding evidence.
 - If the prior context cannot be checked because GitHub or local reports are
   unavailable, state that limitation in the ledger and continue with local
   evidence only.

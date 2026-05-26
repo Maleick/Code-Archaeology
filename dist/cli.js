@@ -517,6 +517,10 @@ function doctorNative() {
     console.log("  Source freshness: newest source newer than compile database? yes/no/examples:");
     console.log("  ABI/runtime guardrails: exported symbols, hooks, packed structs, offsets, or calling conventions to preserve:");
     console.log("  Safe verification ladder: narrow syntax/lint command first, then project build/test:");
+    console.log("Continuation preflight before new PRs/issues:");
+    console.log("  Review .archaeology/continuation-ledger.md and recent expedition reports.");
+    console.log("  If GitHub is available, search open PRs/issues for the same file, symbol, or compile database blocker.");
+    console.log("  Link and improve existing items instead of filing duplicates; record fixed/superseded findings in the ledger.");
     if (missing > 0) {
         console.log("Optional tools are missing; Code Archaeology can still fall back to manual AST review.");
     }

@@ -82,6 +82,8 @@ test("doctor --native reports optional C/C++ audit readiness", async () => {
   assert.match(stdout, /Native evidence block for reports:/);
   assert.match(stdout, /Compile database: present\/missing\/partial\/stale; path:/);
   assert.match(stdout, /Safe verification ladder: narrow syntax\/lint command first, then project build\/test:/);
+  assert.match(stdout, /Continuation preflight before new PRs\/issues:/);
+  assert.match(stdout, /search open PRs\/issues for the same file, symbol, or compile database blocker/);
 });
 
 test("doctor native alias reports optional C/C++ audit readiness", async () => {
