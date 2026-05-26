@@ -97,6 +97,11 @@ base branch already contains the remedy, carry blocked items forward as
 `needs-more-evidence` with the exact missing artifact or platform, and link or
 improve existing PRs/issues instead of creating duplicates. If prior context is
 unavailable, record that limitation and proceed with local evidence only.
+Before recommending a PR or issue, run a duplicate preflight using the strongest
+available signals: recent reports, the continuation ledger, current `git log`,
+and when authenticated, `gh pr list --search <file-or-symbol>` plus
+`gh issue list --search <file-or-symbol>`. Record the matched item or `none` in
+the finding evidence so the next run does not rediscover the same debt.
 
 ## Actionability Gate
 
